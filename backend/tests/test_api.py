@@ -67,3 +67,11 @@ def test_every_prediction_explains_itself(client):
     for p in body["predictions"]:
         assert p["explanation"]["summary"]
         assert all(f["favors"] in (1, 2) for f in p["explanation"]["factors"])
+
+
+def test_player_history_returns_monthly_points_and_seasons(client):
+    body = client.get("/api/players/1/history").json()
+    assert body["player"]["name"] == "Jannik Sinner"
+    assert body["monthly"][0]["month"] == "2010-01"
+    assert body["seasons"][0] == {"year": 2010, "wins": 1, "losses": 0, "by_surface": {"Hard": {"wins": 1, "losses": 0}}}
+    assert client.get("/api/players/999/history").status_code == 404

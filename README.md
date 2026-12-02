@@ -1,6 +1,6 @@
 # ATP Match Predictor
 
-**Compare any two ATP players and predict who wins on hard, clay or grass.** Pick two players by name and get their profiles, surface records, recent form and full head-to-head history, the latest headlines with injury alerts, plus win probabilities from five models that each explain their reasoning. Trained on over 25 years of matches, through Roland Garros 2026.
+**Compare any two ATP players and predict who wins on hard, clay or grass.** Pick two players by name and get their profiles, surface records, recent form, interactive charts of their careers, full head-to-head history, the latest headlines with injury alerts, plus win probabilities from five models that each explain their reasoning. Trained on over 25 years of matches, through Roland Garros 2026.
 
 [![CI](https://github.com/asamuel443/atp-match-predictor/actions/workflows/ci.yml/badge.svg)](https://github.com/asamuel443/atp-match-predictor/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11-3776ab)
@@ -10,8 +10,12 @@
 
 ![Sinner vs Alcaraz on clay: player profiles, surface records, recent form and model predictions](docs/screenshot.png)
 
+**Interactive performance charts:** Elo rating (overall or by surface), ATP ranking and season win %, with hover tooltips, time ranges and drag-to-zoom.
+
+![Elo rating over time for Sinner and Alcaraz](docs/performance.png)
+
 <details>
-<summary>Full page: news, head-to-head history, model inputs and accuracy</summary>
+<summary>Full page: charts, news, head-to-head history, model explanations and accuracy</summary>
 
 ![Full results page](docs/full-page.png)
 
@@ -140,13 +144,14 @@ This rebuilds the features, prints held-out metrics, and writes the models, `sco
 cd backend && .venv/bin/pytest
 ```
 
-56 tests cover score parsing, walkover and retirement handling, the closed-form KDE, recency weighting, Elo updates, fitness features, feature symmetry, the no-look-ahead guarantee, lower-level matches staying out of training rows, head-to-head and title counting, prediction explanations, the news index and injury flag (with a recorded feed, no network), and the API (including input validation). GitHub Actions runs the tests and the frontend build on every push.
+58 tests cover score parsing, walkover and retirement handling, the closed-form KDE, recency weighting, Elo updates, fitness features, feature symmetry, the no-look-ahead guarantee, lower-level matches staying out of training rows, head-to-head and title counting, prediction explanations, career history snapshots, the news index and injury flag (with a recorded feed, no network), and the API (including input validation). GitHub Actions runs the tests and the frontend build on every push.
 
 ## API
 
 | Endpoint | Description |
 |---|---|
 | `GET /api/players/?q=sinner` | Search active players by name (accent-insensitive), best-ranked first |
+| `GET /api/players/{id}/history` | Monthly Elo (overall and per surface) and ranking, plus season records, for charts |
 | `POST /api/predictions/` | `{player1_id, player2_id, surface, model_ids?}` → profiles, head-to-head, model inputs and predictions |
 | `GET /api/models/` | Available models with their held-out test metrics |
 | `GET /api/models/scores` | Full evaluation summary from the last training run |
@@ -169,7 +174,7 @@ backend/
   ml_models/             trained models, scores, player history store
   tests/
 frontend/src/
-  components/            player picker and comparison, news, head-to-head, predictions, accuracy chart
+  components/            player picker and comparison, performance charts, news, head-to-head, predictions, accuracy chart
   pages/PredictPage.tsx
 ```
 

@@ -110,3 +110,25 @@ class PredictionResponse(BaseModel):
     p1_news: PlayerNews | None = None
     p2_news: PlayerNews | None = None
     predictions: list[ModelPrediction]
+
+
+class HistoryPoint(BaseModel):
+    month: str  # YYYY-MM
+    elo: int
+    elo_hard: int | None
+    elo_clay: int | None
+    elo_grass: int | None
+    rank: int | None  # None when unranked
+
+
+class SeasonRecord(BaseModel):
+    year: int
+    wins: int
+    losses: int
+    by_surface: dict[str, SurfaceRecord]
+
+
+class PlayerHistory(BaseModel):
+    player: PlayerSummary
+    monthly: list[HistoryPoint]  # oldest first, one point per month played
+    seasons: list[SeasonRecord]  # tour-level, oldest first

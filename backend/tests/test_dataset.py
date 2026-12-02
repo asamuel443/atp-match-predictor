@@ -109,3 +109,19 @@ def test_walkovers_and_retirements_are_recorded_but_walkovers_are_not_training_r
     assert store.fitness("1", store.players["1"].match_days[-1] + 10) == {"days_since_match": 10, "matches_last_14d": 1}
     # Before the third match, player 1 had been out 28 days and player 4 had never played (capped at a year).
     assert abs(dataset.iloc[1]["layoff_diff"]) == pytest.approx(np.log1p(365) - np.log1p(28))
+
+
+def test_store_keeps_monthly_rating_snapshots_and_tour_season_records(write_season):
+    rows = [
+        make_match("2010-01-04", 1, 2, surface="Clay", winner_rank=30),
+        make_match("2010-01-18", 1, 3, surface="Hard", winner_rank=25),
+        make_match("2010-03-01", 2, 1, surface="Hard", loser_rank=float("nan")),
+    ]
+    _, store = build(write_season, rows)
+    monthly = store.players["1"].monthly
+    assert [p[0] for p in monthly] == [201001, 201003]  # one point per month, latest wins
+    month, elo, hard, clay, grass, rank = monthly[0]
+    assert rank == 25 and hard is not None and clay is not None and grass is None
+    assert monthly[1][5] is None  # unranked at that match
+    assert monthly[1][1] < elo  # lost, so overall Elo dropped
+    assert store.players["1"].seasons == {2010: {"Clay": [1, 0], "Hard": [1, 1]}}

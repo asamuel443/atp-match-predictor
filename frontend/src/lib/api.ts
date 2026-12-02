@@ -148,3 +148,30 @@ export function errorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) return error.response?.data?.detail ?? error.message;
   return error instanceof Error ? error.message : "Something went wrong";
 }
+
+export interface HistoryPoint {
+  month: string;
+  elo: number;
+  elo_hard: number | null;
+  elo_clay: number | null;
+  elo_grass: number | null;
+  rank: number | null;
+}
+
+export interface SeasonRecord {
+  year: number;
+  wins: number;
+  losses: number;
+  by_surface: Partial<Record<Surface, { wins: number; losses: number }>>;
+}
+
+export interface PlayerHistory {
+  player: Player;
+  monthly: HistoryPoint[];
+  seasons: SeasonRecord[];
+}
+
+export async function fetchPlayerHistory(playerId: string): Promise<PlayerHistory> {
+  const { data } = await api.get(`/players/${playerId}/history`);
+  return data;
+}

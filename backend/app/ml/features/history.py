@@ -48,6 +48,10 @@ class Player:
     surface_record: dict[str, list[int]] = field(default_factory=dict)  # surface -> [wins, losses]
     match_days: deque = field(default_factory=lambda: deque(maxlen=30))  # days of recent matches played, any level
     last_withdrawal_day: int | None = None  # last retirement mid-match or walkover given
+    # For charts: one snapshot per month played, [yyyymm, overall Elo, hard, clay, grass, rank],
+    # with None for a surface the player hasn't played on yet.
+    monthly: list = field(default_factory=list)
+    seasons: dict[int, dict[str, list[int]]] = field(default_factory=dict)  # year -> surface -> [wins, losses], tour only
     recent: deque = field(default_factory=lambda: deque(maxlen=RECENT_RESULTS))
 
     def age_on(self, day: int) -> float | None:
@@ -133,6 +137,8 @@ class HistoryStore:
             if not won and getattr(match, "retired", False):
                 player.last_withdrawal_day = day
             player.rank = rank_or_default(getattr(match, f"{side}_rank"))
+            raw_rank = pd.to_numeric(getattr(match, f"{side}_rank"), errors="coerce")
+            self._snapshot(player, match.date, None if pd.isna(raw_rank) else int(raw_rank))
             player.last_day = day
             if tour:
                 player.last_tour_day = day
@@ -148,6 +154,8 @@ class HistoryStore:
                 continue
             record = player.surface_record.setdefault(match.surface, [0, 0])
             record[0 if won else 1] += 1
+            season = player.seasons.setdefault(match.date.year, {}).setdefault(match.surface, [0, 0])
+            season[0 if won else 1] += 1
             player.recent.append(result)
             if won and match.round == "F" and _is_title_event(match):
                 player.titles += 1
@@ -156,6 +164,19 @@ class HistoryStore:
     def meetings_between(self, p1_id: str, p2_id: str) -> list[Result]:
         """Every earlier meeting, most recent first."""
         return list(reversed(self.meetings.get(tuple(sorted((p1_id, p2_id))), [])))
+
+    def _snapshot(self, player: Player, date, rank: int | None) -> None:
+        """Record the player's ratings and ranking as of this match, keeping the latest per month."""
+        month = date.year * 100 + date.month
+        surfaces = [
+            round(self.elo.rating(player.id, s)) if self.elo.matches.get((player.id, s)) else None
+            for s in ("Hard", "Clay", "Grass")
+        ]
+        point = [month, round(self.elo.rating(player.id)), *surfaces, rank]
+        if player.monthly and player.monthly[-1][0] == month:
+            player.monthly[-1] = point
+        else:
+            player.monthly.append(point)
 
     def _player(self, player_id: str, match, side: str) -> Player:
         return self.players.setdefault(player_id, Player(id=player_id, name=str(getattr(match, f"{side}_name"))))

@@ -5,6 +5,7 @@ import { errorMessage, fetchModels, fetchScores, predict } from "../lib/api";
 import type { ModelInfo, Player, Surface } from "../lib/api";
 import PlayerPicker from "../components/players/PlayerPicker";
 import PlayerComparison from "../components/players/PlayerComparison";
+import PerformanceCharts from "../components/charts/PerformanceCharts";
 import HeadToHead from "../components/players/HeadToHead";
 import PredictionCard from "../components/predictions/PredictionCard";
 import MatchupStats from "../components/predictions/MatchupStats";
@@ -37,7 +38,14 @@ export default function PredictPage() {
       setPlayer1(data.player1);
       setPlayer2(data.player2);
       // Shareable link to this matchup.
-      setSearchParams({ p1: data.player1.id, p2: data.player2.id, surface: data.surface }, { replace: true });
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams({ p1: data.player1.id, p2: data.player2.id, surface: data.surface });
+          if (prev.get("chart")) next.set("chart", prev.get("chart")!);
+          return next;
+        },
+        { replace: true },
+      );
     },
   });
 
@@ -154,6 +162,8 @@ export default function PredictPage() {
           </div>
 
           <PlayerComparison player1={result.player1} player2={result.player2} surface={result.surface} asOf={result.as_of} />
+
+          <PerformanceCharts player1={result.player1} player2={result.player2} />
 
           {result.p1_news && result.p2_news && (
             <NewsPanel player1={result.player1} player2={result.player2} p1News={result.p1_news} p2News={result.p2_news} />
