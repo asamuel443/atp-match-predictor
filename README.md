@@ -178,6 +178,14 @@ frontend/src/
   pages/PredictPage.tsx
 ```
 
+## In progress: injury modeling
+
+Injuries are the biggest gap in any results-based model. Current work:
+
+- **Injury what-if:** mark a player as injured or just returning, and re-run the prediction with the layoff effect the model already learned from real match data.
+- **News history:** headlines are being logged so that, after a season or two, an injury-news feature can be trained and tested on real outcomes rather than guessed.
+- **More match-data signals:** repeated retirements within a year and shrinking match lengths, evaluated on held-out seasons like the existing fitness features.
+
 ## Limitations and next steps
 
 - **Data ends at Roland Garros 2026**, the latest snapshot of the dataset. Rankings and form are as of each player's last match in it. A live results feed would keep predictions current.
