@@ -75,3 +75,8 @@ def test_player_history_returns_monthly_points_and_seasons(client):
     assert body["monthly"][0]["month"] == "2010-01"
     assert body["seasons"][0] == {"year": 2010, "wins": 1, "losses": 0, "by_surface": {"Hard": {"wins": 1, "losses": 0}}}
     assert client.get("/api/players/999/history").status_code == 404
+
+
+def test_search_returns_every_matching_player_by_default(client):
+    assert len(client.get("/api/players/").json()) == 3
+    assert len(client.get("/api/players/?limit=2").json()) == 2

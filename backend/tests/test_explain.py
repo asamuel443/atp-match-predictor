@@ -57,3 +57,8 @@ def test_rule_based_contributions_point_the_same_way_as_the_prediction(model):
 def test_fitness_detail_mentions_layoffs_and_workload():
     factors = explain(contributions(layoff_diff=0.3), 0.58, CTX)["factors"]
     assert factors[0]["detail"] == "last played 7 vs 60 days ago, 4 vs 0 matches in the last 2 weeks"
+
+
+def test_unranked_players_are_described_as_unranked():
+    ctx = MatchContext(**{**CTX.__dict__, "ranks": (5, 500)})
+    assert explain(contributions(rank_diff=0.3), 0.6, ctx)["factors"][0]["detail"] == "#5 vs unranked"

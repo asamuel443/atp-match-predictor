@@ -1,3 +1,4 @@
+import { rankLabel } from "../players/PlayerPicker";
 import type { PredictionResponse } from "../../lib/api";
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
@@ -7,7 +8,7 @@ export default function MatchupStats({ result }: { result: PredictionResponse })
   const { player1, player2, p1_form, p2_form, head_to_head_all_levels: h2h, surface } = result;
 
   const rows: { label: string; p1: string; p2: string; hint?: string }[] = [
-    { label: "ATP ranking", p1: `#${player1.rank}`, p2: `#${player2.rank}` },
+    { label: "ATP ranking", p1: rankLabel(player1.rank), p2: rankLabel(player2.rank) },
     { label: "Elo rating", p1: String(p1_form.elo), p2: String(p2_form.elo), hint: "Tour, Challenger and qualifying matches" },
     { label: `${surface} Elo`, p1: String(p1_form.surface_elo), p2: String(p2_form.surface_elo), hint: "Blended with surface results" },
     { label: "Head-to-head", p1: String(h2h[0]), p2: String(h2h[1]), hint: "All surfaces and levels" },

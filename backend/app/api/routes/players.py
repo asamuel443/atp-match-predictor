@@ -14,7 +14,7 @@ def _fold(text: str) -> str:
 
 
 @router.get("/", response_model=list[PlayerSummary])
-async def search_players(q: str = Query("", max_length=50), limit: int = Query(10, ge=1, le=50)):
+async def search_players(q: str = Query("", max_length=50), limit: int = Query(1000, ge=1, le=1000)):
     """Active players whose name contains every word of the query, best-ranked first."""
     store = require_store()
     words = _fold(q).split()

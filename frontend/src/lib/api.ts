@@ -119,7 +119,7 @@ export interface PredictionResponse {
 }
 
 export async function searchPlayers(q: string): Promise<Player[]> {
-  const { data } = await api.get("/players/", { params: { q, limit: 8 } });
+  const { data } = await api.get("/players/", { params: { q } });
   return data;
 }
 

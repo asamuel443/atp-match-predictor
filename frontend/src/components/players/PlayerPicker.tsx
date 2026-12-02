@@ -3,6 +3,11 @@ import { useQuery } from "@tanstack/react-query";
 import { searchPlayers } from "../../lib/api";
 import type { Player } from "../../lib/api";
 
+/** Players outside the rankings carry a placeholder rank of 500 or more. */
+export function rankLabel(rank: number): string {
+  return rank >= 500 ? "unranked" : `#${rank}`;
+}
+
 interface Props {
   label: string;
   value: Player | null;
@@ -68,7 +73,7 @@ export default function PlayerPicker({ label, value, onChange, accent }: Props) 
           className="flex w-full items-center justify-between rounded-lg border border-gray-600 bg-gray-900 px-3 py-2 text-left text-white hover:border-gray-400"
         >
           <span>{value.name}</span>
-          <span className="text-xs text-gray-500">#{value.rank} · change</span>
+          <span className="text-xs text-gray-500">{rankLabel(value.rank)} · change</span>
         </button>
       ) : (
         <input
@@ -92,12 +97,22 @@ export default function PlayerPicker({ label, value, onChange, accent }: Props) 
         />
       )}
 
+      {open && results.length === 0 && debounced === query && query.trim() !== "" && (
+        <div className="absolute z-10 mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm text-gray-500 shadow-xl">
+          No players match "{query}". Only players active on tour since mid-2023 are included.
+        </div>
+      )}
+
       {open && results.length > 0 && (
         <ul
           id={`${id}-list`}
           role="listbox"
-          className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-gray-700 bg-gray-900 py-1 shadow-xl"
+          className="absolute z-10 mt-1 max-h-80 w-full overflow-auto rounded-lg border border-gray-700 bg-gray-900 pb-1 shadow-xl"
         >
+          <li role="presentation" className="sticky top-0 border-b border-gray-800 bg-gray-900 px-3 py-1.5 text-xs text-gray-500">
+            {results.length} {results.length === 1 ? "player" : "players"}
+            {query ? ` matching "${query}"` : ", best-ranked first. Type to search."}
+          </li>
           {results.map((p, i) => (
             <li
               key={p.id}
@@ -108,10 +123,13 @@ export default function PlayerPicker({ label, value, onChange, accent }: Props) 
                 choose(p);
               }}
               onMouseEnter={() => setHighlight(i)}
+              ref={(el) => {
+                if (i === highlight && el) el.scrollIntoView({ block: "nearest" });
+              }}
               className={`flex cursor-pointer justify-between px-3 py-2 text-sm ${i === highlight ? "bg-gray-700 text-white" : "text-gray-300"}`}
             >
               <span>{p.name}</span>
-              <span className="text-gray-500">#{p.rank}</span>
+              <span className="text-gray-500">{rankLabel(p.rank)}</span>
             </li>
           ))}
         </ul>

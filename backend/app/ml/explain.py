@@ -42,6 +42,10 @@ class MatchContext:
     matches_last_14d: tuple[int, int]
 
 
+def _rank(rank: int) -> str:
+    return "unranked" if rank >= 500 else f"#{rank}"
+
+
 def _pct(x: float) -> str:
     return f"{round(x * 100)}%"
 
@@ -54,7 +58,7 @@ def _detail(factor: str, c: MatchContext) -> str:
     if factor == "form":
         return f"recent {surface} win rate {_pct(c.win_rate[0])} vs {_pct(c.win_rate[1])}"
     if factor == "ranking":
-        return f"#{c.ranks[0]} vs #{c.ranks[1]}"
+        return f"{_rank(c.ranks[0])} vs {_rank(c.ranks[1])}"
     if factor == "h2h":
         if sum(c.h2h) == 0:
             return "they've never met"

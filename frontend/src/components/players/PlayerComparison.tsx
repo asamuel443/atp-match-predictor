@@ -1,3 +1,4 @@
+import { rankLabel } from "./PlayerPicker";
 import type { PlayerProfile, Surface } from "../../lib/api";
 
 const SURFACES: Surface[] = ["Hard", "Clay", "Grass"];
@@ -30,7 +31,7 @@ function PlayerCard({ player, accent, surface, asOf }: { player: PlayerProfile; 
           <p className="text-sm text-gray-400">{bio.join(" · ")}</p>
         </div>
         <div className="text-right">
-          <div className="text-2xl font-bold text-white">#{player.rank}</div>
+          <div className="text-2xl font-bold text-white">{rankLabel(player.rank)}</div>
           <div className="text-xs text-gray-500">ATP rank</div>
         </div>
       </div>
