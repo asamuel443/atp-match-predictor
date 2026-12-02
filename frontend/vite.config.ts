@@ -6,7 +6,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      "/api": "http://localhost:8000",
+      // In Docker the backend is reachable by service name, not localhost.
+      "/api": process.env.API_PROXY_TARGET ?? "http://localhost:8000",
     },
   },
 });

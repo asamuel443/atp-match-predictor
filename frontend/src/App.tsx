@@ -9,7 +9,7 @@ function Nav() {
 
   return (
     <nav className="border-b border-gray-800 px-4 py-3 flex items-center gap-2">
-      <span className="text-white font-bold mr-4">ATP Predictor</span>
+      <span className="mr-4 font-bold text-white">🎾 ATP Predictor</span>
       <NavLink to="/" className={link} end>Predict</NavLink>
     </nav>
   );

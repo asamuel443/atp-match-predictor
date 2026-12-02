@@ -8,6 +8,32 @@ class PlayerSummary(BaseModel):
     last_match: str  # YYYY-MM-DD
 
 
+class SurfaceRecord(BaseModel):
+    wins: int
+    losses: int
+
+
+class MatchResult(BaseModel):
+    date: str
+    tournament: str
+    round: str
+    surface: str
+    winner_id: str
+    winner_name: str
+    loser_name: str
+    score: str
+
+
+class PlayerProfile(PlayerSummary):
+    country: str
+    hand: str  # "Right", "Left" or ""
+    height_cm: int | None
+    age: float | None  # as of the last match in the data
+    titles: int  # tour-level titles since 2000
+    surface_records: dict[str, SurfaceRecord]  # since 2000
+    recent: list[MatchResult]  # most recent first
+
+
 class PredictionRequest(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
 
@@ -37,11 +63,12 @@ class SurfaceForm(BaseModel):
 
 
 class PredictionResponse(BaseModel):
-    player1: PlayerSummary
-    player2: PlayerSummary
+    player1: PlayerProfile
+    player2: PlayerProfile
     surface: str
     as_of: str  # predictions use match history up to this date
     head_to_head: tuple[int, int]  # (player 1 wins, player 2 wins)
+    meetings: list[MatchResult]  # most recent first
     p1_form: SurfaceForm
     p2_form: SurfaceForm
     # Recent news sentiment in [-1, 1]. Shown for context only; not a model input.

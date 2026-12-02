@@ -8,11 +8,28 @@ from collections import deque
 from dataclasses import dataclass, field
 
 import numpy as np
+import pandas as pd
 
 from app.ml.data import rank_or_default, safe_ratio
 from app.ml.features.engineering import MatchRecord, build_matchup_features, surface_profile
 
 MAX_HISTORY = 120  # per player and surface; older matches have negligible recency weight
+RECENT_RESULTS = 10
+TITLE_LEVELS = {"G", "M", "A", "F", "O"}  # Slams, Masters, tour events, Tour Finals, Olympics (not Davis Cup)
+
+
+@dataclass(frozen=True)
+class Result:
+    """A finished match, kept for display (recent form and head-to-head history)."""
+    day: int
+    tournament: str
+    round: str
+    surface: str
+    winner_id: str
+    winner_name: str
+    loser_id: str
+    loser_name: str
+    score: str
 
 
 @dataclass
@@ -21,6 +38,16 @@ class Player:
     name: str
     rank: int = 500
     last_day: int = 0
+    country: str = ""
+    hand: str = ""                      # "R", "L" or "U" (unknown)
+    height_cm: int | None = None
+    birth_day: int | None = None        # approximate, from age at each match
+    titles: int = 0
+    surface_record: dict[str, list[int]] = field(default_factory=dict)  # surface -> [wins, losses]
+    recent: deque = field(default_factory=lambda: deque(maxlen=RECENT_RESULTS))
+
+    def age_on(self, day: int) -> float | None:
+        return None if self.birth_day is None else (day - self.birth_day) / 365.25
 
 
 @dataclass
@@ -28,7 +55,8 @@ class HistoryStore:
     # Plain dicts rather than defaultdicts so the store can be pickled for serving.
     records: dict[tuple[str, str], deque] = field(default_factory=dict)
     h2h_wins: dict[tuple[str, str], int] = field(default_factory=dict)
-    players: dict = field(default_factory=dict)
+    meetings: dict[tuple[str, str], list[Result]] = field(default_factory=dict)  # keyed by sorted id pair
+    players: dict[str, Player] = field(default_factory=dict)
     last_day: int = 0
 
     def profile(self, player_id: str, surface: str, reference_day: int) -> dict:
@@ -67,11 +95,35 @@ class HistoryStore:
         ))
         self.h2h_wins[(w, l)] = self.h2h_wins.get((w, l), 0) + 1
 
-        for pid, name, rank in ((w, match.winner_name, match.winner_rank), (l, match.loser_name, match.loser_rank)):
-            player = self.players.setdefault(pid, Player(id=pid, name=str(name)))
-            player.rank = rank_or_default(rank)
+        result = Result(
+            day=day, tournament=str(match.tourney_name), round=str(match.round), surface=match.surface,
+            winner_id=w, winner_name=str(match.winner_name), loser_id=l, loser_name=str(match.loser_name),
+            score=str(match.score),
+        )
+        self.meetings.setdefault(tuple(sorted((w, l))), []).append(result)
+
+        for side, pid, won in (("winner", w, True), ("loser", l, False)):
+            player = self.players.setdefault(pid, Player(id=pid, name=str(getattr(match, f"{side}_name"))))
+            player.rank = rank_or_default(getattr(match, f"{side}_rank"))
             player.last_day = day
+            player.country = _text(getattr(match, f"{side}_ioc", "")) or player.country
+            player.hand = _text(getattr(match, f"{side}_hand", "")) or player.hand
+            height = pd.to_numeric(getattr(match, f"{side}_ht", None), errors="coerce")
+            if not pd.isna(height):
+                player.height_cm = int(height)
+            age = pd.to_numeric(getattr(match, f"{side}_age", None), errors="coerce")
+            if not pd.isna(age):
+                player.birth_day = int(day - float(age) * 365.25)
+            record = player.surface_record.setdefault(match.surface, [0, 0])
+            record[0 if won else 1] += 1
+            player.recent.append(result)
+            if won and match.round == "F" and _is_title_event(match):
+                player.titles += 1
         self.last_day = max(self.last_day, day)
+
+    def meetings_between(self, p1_id: str, p2_id: str) -> list[Result]:
+        """Every earlier meeting, most recent first."""
+        return list(reversed(self.meetings.get(tuple(sorted((p1_id, p2_id))), [])))
 
     def _history(self, player_id: str, surface: str) -> deque:
         return self.records.setdefault((player_id, surface), deque(maxlen=MAX_HISTORY))
@@ -82,8 +134,19 @@ class HistoryStore:
         store = HistoryStore(last_day=self.last_day)
         store.records.update({k: v for k, v in self.records.items() if k[0] in keep})
         store.h2h_wins.update({k: v for k, v in self.h2h_wins.items() if k[0] in keep and k[1] in keep})
+        store.meetings.update({k: v for k, v in self.meetings.items() if k[0] in keep and k[1] in keep})
         store.players = {pid: self.players[pid] for pid in keep}
         return store
+
+
+def _is_title_event(match) -> bool:
+    """Official tour titles only: not Davis Cup, and not the NextGen Finals exhibition (filed as a regular event)."""
+    name = str(getattr(match, "tourney_name", "")).lower().replace(" ", "")
+    return getattr(match, "tourney_level", "") in TITLE_LEVELS and "nextgen" not in name
+
+
+def _text(value) -> str:
+    return "" if pd.isna(value) else str(value).strip()
 
 
 def to_day(timestamp) -> int:

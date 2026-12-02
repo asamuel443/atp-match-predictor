@@ -1,31 +1,22 @@
 #!/usr/bin/env bash
+# Local setup without Docker. Trained models are committed, so training is optional.
 set -e
+cd "$(dirname "$0")/.."
 
-echo "=== ATP Tennis Predictor Setup ==="
+echo "[1/2] Python dependencies"
+python3 -m venv backend/.venv
+backend/.venv/bin/pip install -r backend/requirements.txt
 
-# Backend
-echo "\n[1/3] Installing Python dependencies..."
-cd backend
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+echo "[2/2] Node dependencies"
+(cd frontend && npm ci)
 
-# Copy env file
-if [ ! -f .env ]; then
-  cp .env.example .env
-  echo "  Created backend/.env — add your API keys before running"
-fi
+cat <<'MSG'
 
-# Frontend
-echo "\n[2/3] Installing Node dependencies..."
-cd ../frontend
-npm install
+Setup complete. In two terminals:
+  cd backend && .venv/bin/uvicorn app.main:app --reload
+  cd frontend && npm run dev
+Then open http://localhost:5173
 
-# Training note
-echo "\n[3/3] To train models, run:"
-echo "  cd backend && source .venv/bin/activate"
-echo "  python -m app.ml.training.train"
-echo ""
-echo "=== Setup complete ==="
-echo "Start backend:  cd backend && uvicorn app.main:app --reload"
-echo "Start frontend: cd frontend && npm run dev"
+To retrain (about 15 seconds):
+  cd backend && .venv/bin/python -m app.ml.training.train
+MSG

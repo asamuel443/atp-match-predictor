@@ -1,20 +1,39 @@
 import axios from "axios";
 
-export const api = axios.create({ baseURL: "/api" });
+// Same-origin "/api" in development (proxied by Vite); set VITE_API_URL for a separately hosted backend.
+export const api = axios.create({ baseURL: `${import.meta.env.VITE_API_URL ?? ""}/api` });
+
+export type Surface = "Hard" | "Clay" | "Grass";
+
+export interface Player {
+  id: string;
+  name: string;
+  rank: number;
+  last_match: string;
+}
+
+export interface TestMetrics {
+  accuracy: number;
+  log_loss: number;
+  brier: number;
+}
 
 export interface ModelInfo {
   id: string;
   name: string;
   description: string;
   trained: boolean;
+  test: TestMetrics | null;
 }
 
-export interface ModelScores {
-  [modelId: string]: {
-    brier: number;
-    log_loss: number;
-    cv_log_loss_mean: number;
-  };
+export interface Scores {
+  data_through: string;
+  train_seasons: string;
+  test_seasons: string;
+  n_train: number;
+  n_test: number;
+  baseline_rank_accuracy: number;
+  models: Record<string, TestMetrics>;
 }
 
 export interface ModelPrediction {
@@ -25,13 +44,52 @@ export interface ModelPrediction {
   trained: boolean;
 }
 
+export interface SurfaceForm {
+  matches: number;
+  weighted_win_rate: number;
+  kde_win_prob: number;
+  ace_rate: number;
+  first_serve_pct: number;
+}
+
+export interface MatchResult {
+  date: string;
+  tournament: string;
+  round: string;
+  surface: Surface;
+  winner_id: string;
+  winner_name: string;
+  loser_name: string;
+  score: string;
+}
+
+export interface PlayerProfile extends Player {
+  country: string;
+  hand: string;
+  height_cm: number | null;
+  age: number | null;
+  titles: number;
+  surface_records: Partial<Record<Surface, { wins: number; losses: number }>>;
+  recent: MatchResult[];
+}
+
 export interface PredictionResponse {
-  player1_name: string;
-  player2_name: string;
-  surface: string;
-  p1_sentiment: number;
-  p2_sentiment: number;
+  player1: PlayerProfile;
+  player2: PlayerProfile;
+  surface: Surface;
+  as_of: string;
+  head_to_head: [number, number];
+  meetings: MatchResult[];
+  p1_form: SurfaceForm;
+  p2_form: SurfaceForm;
+  p1_sentiment: number | null;
+  p2_sentiment: number | null;
   predictions: ModelPrediction[];
+}
+
+export async function searchPlayers(q: string): Promise<Player[]> {
+  const { data } = await api.get("/players/", { params: { q, limit: 8 } });
+  return data;
 }
 
 export async function fetchModels(): Promise<ModelInfo[]> {
@@ -39,25 +97,23 @@ export async function fetchModels(): Promise<ModelInfo[]> {
   return data.models;
 }
 
-export async function fetchModelScores(): Promise<ModelScores> {
+export async function fetchScores(): Promise<Scores> {
   const { data } = await api.get("/models/scores");
   return data;
-}
-
-export async function fetchUpcomingMatches(tournamentId?: string) {
-  const params = tournamentId ? { tournament_id: tournamentId } : {};
-  const { data } = await api.get("/matches/upcoming", { params });
-  return data.matches as Record<string, unknown>[];
 }
 
 export async function predict(payload: {
   player1_id: string;
   player2_id: string;
-  player1_name: string;
-  player2_name: string;
-  surface: string;
+  surface: Surface;
   model_ids?: string[];
 }): Promise<PredictionResponse> {
   const { data } = await api.post("/predictions/", payload);
   return data;
+}
+
+/** The API's error detail when there is one, otherwise the generic message. */
+export function errorMessage(error: unknown): string {
+  if (axios.isAxiosError(error)) return error.response?.data?.detail ?? error.message;
+  return error instanceof Error ? error.message : "Something went wrong";
 }

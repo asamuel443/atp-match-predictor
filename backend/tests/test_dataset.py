@@ -59,3 +59,20 @@ def test_store_keeps_latest_rank_and_trims_inactive_players(write_season):
     trimmed = store.trimmed(active_since_day=store.players["3"].last_day)
     assert set(trimmed.players) == {"1", "3"}
     assert ("1", "2") not in trimmed.h2h_wins
+
+
+def test_store_tracks_profile_records_titles_and_meetings(write_season):
+    rows = [
+        make_match("2010-01-04", 1, 2, surface="Clay", rnd="F"),
+        make_match("2010-03-01", 2, 1, surface="Hard", rnd="SF", winner_age=21.2, loser_age=23.2),
+        make_match("2010-05-03", 1, 2, surface="Clay", rnd="F", tourney_level="D", winner_age=23.4),  # Davis Cup: not a title
+        make_match("2010-11-08", 1, 2, surface="Hard", rnd="F", tourney_name="NextGen Finals"),  # exhibition: not a title
+    ]
+    _, store = build(write_season, rows)
+    p1 = store.players["1"]
+    assert (p1.country, p1.hand, p1.height_cm) == ("ITA", "R", 191)
+    assert p1.titles == 1
+    assert p1.surface_record == {"Clay": [2, 0], "Hard": [1, 1]}
+    assert round(p1.age_on(store.last_day), 1) == 23.0
+    assert [r.day for r in store.meetings_between("2", "1")] == sorted((r.day for r in p1.recent), reverse=True)
+    assert len(p1.recent) == 4

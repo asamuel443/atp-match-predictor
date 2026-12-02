@@ -5,15 +5,18 @@ from fastapi import APIRouter, HTTPException
 
 from app.core.config import get_settings
 from app.ml.data import SURFACES
-from app.ml.features.history import HistoryStore, Player
+from app.ml.features.history import HistoryStore, Player, Result
 from app.ml.features.sentiment import player_sentiment_score
 from app.ml.models.registry import get_registry, get_store
 from app.schemas.prediction import (
+    MatchResult,
     ModelPrediction,
+    PlayerProfile,
     PlayerSummary,
     PredictionRequest,
     PredictionResponse,
     SurfaceForm,
+    SurfaceRecord,
 )
 
 router = APIRouter(prefix="/predictions", tags=["predictions"])
@@ -25,6 +28,30 @@ def day_to_iso(day: int) -> str:
 
 def player_summary(p: Player) -> PlayerSummary:
     return PlayerSummary(id=p.id, name=p.name, rank=p.rank, last_match=day_to_iso(p.last_day))
+
+
+def match_result(r: Result) -> MatchResult:
+    return MatchResult(
+        date=day_to_iso(r.day), tournament=r.tournament, round=r.round, surface=r.surface,
+        winner_id=r.winner_id, winner_name=r.winner_name, loser_name=r.loser_name, score=r.score,
+    )
+
+
+HANDS = {"R": "Right", "L": "Left"}
+
+
+def player_profile(p: Player, as_of_day: int) -> PlayerProfile:
+    age = p.age_on(as_of_day)
+    return PlayerProfile(
+        **player_summary(p).model_dump(),
+        country=p.country,
+        hand=HANDS.get(p.hand, ""),
+        height_cm=p.height_cm,
+        age=round(age, 1) if age is not None else None,
+        titles=p.titles,
+        surface_records={s: SurfaceRecord(wins=w, losses=l) for s, (w, l) in p.surface_record.items()},
+        recent=[match_result(r) for r in reversed(p.recent)],
+    )
 
 
 def require_store() -> HistoryStore:
@@ -91,11 +118,12 @@ async def predict_match(req: PredictionRequest):
     p1_wins, total = store.head_to_head(p1.id, p2.id)
 
     return PredictionResponse(
-        player1=player_summary(p1),
-        player2=player_summary(p2),
+        player1=player_profile(p1, store.last_day),
+        player2=player_profile(p2, store.last_day),
         surface=surface,
         as_of=day_to_iso(store.last_day),
         head_to_head=(p1_wins, total - p1_wins),
+        meetings=[match_result(r) for r in store.meetings_between(p1.id, p2.id)],
         p1_form=surface_form(store, p1.id, surface),
         p2_form=surface_form(store, p2.id, surface),
         p1_sentiment=p1_sentiment,
