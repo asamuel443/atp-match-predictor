@@ -7,7 +7,13 @@ function winPct(rec?: { wins: number; losses: number }): string {
   return `${Math.round((rec.wins / (rec.wins + rec.losses)) * 100)}%`;
 }
 
-function PlayerCard({ player, accent, surface }: { player: PlayerProfile; accent: "blue" | "rose"; surface: Surface }) {
+/** A retirement or walkover in the 90 days before the data ends. */
+function recentWithdrawal(player: PlayerProfile, asOf: string): boolean {
+  if (!player.last_withdrawal) return false;
+  return Date.parse(asOf) - Date.parse(player.last_withdrawal) <= 90 * 86_400_000;
+}
+
+function PlayerCard({ player, accent, surface, asOf }: { player: PlayerProfile; accent: "blue" | "rose"; surface: Surface; asOf: string }) {
   const border = accent === "blue" ? "border-t-blue-500" : "border-t-rose-500";
   const bio = [
     player.country,
@@ -67,16 +73,25 @@ function PlayerCard({ player, accent, surface }: { player: PlayerProfile; accent
         </ol>
       </div>
 
-      <p className="mt-3 text-xs text-gray-600">Records and titles since 2000 · last match {player.last_match}</p>
+      {recentWithdrawal(player, asOf) && (
+        <p className="mt-3 rounded-lg border border-amber-800 bg-amber-950/50 px-3 py-1.5 text-xs text-amber-200">
+          Retired mid-match or withdrew on {player.last_withdrawal}
+        </p>
+      )}
+
+      <p className="mt-3 text-xs text-gray-600">
+        Records and titles since 2000 · last played {player.last_match}
+        {player.days_since_match !== null && player.days_since_match > 30 && ` (${player.days_since_match} days before the data ends)`}
+      </p>
     </div>
   );
 }
 
-export default function PlayerComparison({ player1, player2, surface }: { player1: PlayerProfile; player2: PlayerProfile; surface: Surface }) {
+export default function PlayerComparison({ player1, player2, surface, asOf }: { player1: PlayerProfile; player2: PlayerProfile; surface: Surface; asOf: string }) {
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <PlayerCard player={player1} accent="blue" surface={surface} />
-      <PlayerCard player={player2} accent="rose" surface={surface} />
+      <PlayerCard player={player1} accent="blue" surface={surface} asOf={asOf} />
+      <PlayerCard player={player2} accent="rose" surface={surface} asOf={asOf} />
     </div>
   );
 }

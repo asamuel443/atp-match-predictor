@@ -60,3 +60,10 @@ def test_prediction_can_run_a_subset_of_models(client):
 ])
 def test_bad_requests_are_rejected(client, payload, status):
     assert client.post("/api/predictions/", json=payload).status_code == status
+
+
+def test_every_prediction_explains_itself(client):
+    body = client.post("/api/predictions/", json={"player1_id": "1", "player2_id": "2", "surface": "Hard"}).json()
+    for p in body["predictions"]:
+        assert p["explanation"]["summary"]
+        assert all(f["favors"] in (1, 2) for f in p["explanation"]["factors"])

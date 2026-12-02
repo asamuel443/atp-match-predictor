@@ -37,12 +37,22 @@ export interface Scores {
   models: Record<string, TestMetrics>;
 }
 
+export interface Factor {
+  factor: string;
+  label: string;
+  detail: string;
+  favors: 1 | 2;
+  strength: "strong" | "moderate" | "slight";
+  impact: number;
+}
+
 export interface ModelPrediction {
   model_id: string;
   model_name: string;
   p1_win_probability: number;
   p2_win_probability: number;
   trained: boolean;
+  explanation: { summary: string; factors: Factor[] };
 }
 
 export interface SurfaceForm {
@@ -87,6 +97,8 @@ export interface PlayerProfile extends Player {
   height_cm: number | null;
   age: number | null;
   titles: number;
+  days_since_match: number | null;
+  last_withdrawal: string | null;
   surface_records: Partial<Record<Surface, { wins: number; losses: number }>>;
   recent: MatchResult[];
 }

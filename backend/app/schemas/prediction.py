@@ -30,6 +30,8 @@ class PlayerProfile(PlayerSummary):
     height_cm: int | None
     age: float | None  # as of the last match in the data
     titles: int  # tour-level titles since 2000
+    days_since_match: int | None  # as of the last match in the data, any level
+    last_withdrawal: str | None  # date of their last mid-match retirement or walkover
     surface_records: dict[str, SurfaceRecord]  # since 2000
     recent: list[MatchResult]  # most recent first
 
@@ -43,6 +45,20 @@ class PredictionRequest(BaseModel):
     model_ids: list[str] | None = None
 
 
+class Factor(BaseModel):
+    factor: str
+    label: str
+    detail: str  # the numbers behind it, e.g. "#5 vs #8"
+    favors: int  # 1 or 2
+    strength: str  # "strong", "moderate" or "slight"
+    impact: float  # log-odds toward player 1
+
+
+class Explanation(BaseModel):
+    summary: str
+    factors: list[Factor]  # largest impact first
+
+
 class ModelPrediction(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
 
@@ -51,6 +67,7 @@ class ModelPrediction(BaseModel):
     p1_win_probability: float
     p2_win_probability: float
     trained: bool
+    explanation: Explanation
 
 
 class SurfaceForm(BaseModel):

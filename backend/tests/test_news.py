@@ -86,3 +86,17 @@ async def test_network_failure_falls_back_to_cached_headlines(monkeypatch):
 async def test_disabled_news_returns_none(monkeypatch):
     monkeypatch.setattr(get_settings(), "news_enabled", False)
     assert await news.player_news("Jannik Sinner") is None
+
+
+@pytest.mark.parametrize("title, player, expected", [
+    ("Jannik Sinner out of Australian Open after knee surgery", "Jannik Sinner", True),
+    ("John Isner reacts to news Jannik Sinner has undergone surgery", "Jannik Sinner", True),
+    ("Bublik analyzes Jannik Sinner's setback", "Jannik Sinner", True),
+    ("Injury forces Medvedev out of Rome", "Daniil Medvedev", True),
+    ("Sinner pulls out of Paris", "Jannik Sinner", True),
+    # Someone else's injury in the same headline:
+    ("Jannik Sinner withdraws as Daniil Medvedev joins Six Kings Slam line-up", "Daniil Medvedev", False),
+    ("Daniil Medvedev wins in Rome", "Daniil Medvedev", False),
+])
+def test_injury_flag_only_counts_this_players_injury(title, player, expected):
+    assert news.mentions_injury(title, player) is expected

@@ -12,7 +12,7 @@ import pandas as pd
 
 from app.ml.data import rank_or_default, safe_ratio
 from app.ml.features.elo import EloBook
-from app.ml.features.engineering import MatchRecord, build_matchup_features, surface_profile
+from app.ml.features.engineering import MatchRecord, build_matchup_features, fitness_profile, surface_profile
 
 MAX_HISTORY = 120  # per player and surface; older matches have negligible recency weight
 RECENT_RESULTS = 10
@@ -46,6 +46,8 @@ class Player:
     birth_day: int | None = None        # approximate, from age at each match
     titles: int = 0
     surface_record: dict[str, list[int]] = field(default_factory=dict)  # surface -> [wins, losses]
+    match_days: deque = field(default_factory=lambda: deque(maxlen=30))  # days of recent matches played, any level
+    last_withdrawal_day: int | None = None  # last retirement mid-match or walkover given
     recent: deque = field(default_factory=lambda: deque(maxlen=RECENT_RESULTS))
 
     def age_on(self, day: int) -> float | None:
@@ -80,11 +82,23 @@ class HistoryStore:
             elo_overall_diff=self.elo.rating(p1_id) - self.elo.rating(p2_id),
             elo_surface_diff=self.elo.rating(p1_id, surface) - self.elo.rating(p2_id, surface),
             elo_win_prob=self.elo.win_probability(p1_id, p2_id, surface),
+            p1_fitness=self.fitness(p1_id, reference_day),
+            p2_fitness=self.fitness(p2_id, reference_day),
         )
+
+    def fitness(self, player_id: str, reference_day: int) -> dict:
+        player = self.players.get(player_id)
+        if player is None:
+            return fitness_profile([], reference_day)
+        return fitness_profile(list(player.match_days), reference_day)
 
     def record(self, match, day: int) -> None:
         """Add a finished match (a row from data.load_matches) to both players' histories."""
         w, l = match.winner_id, match.loser_id
+        if getattr(match, "walkover", False):
+            # Never played: only note that the loser withdrew.
+            self._player(l, match, "loser").last_withdrawal_day = day
+            return
         margin = int(match.winner_games - match.loser_games)
 
         self._history(w, match.surface).append(MatchRecord(
@@ -114,7 +128,10 @@ class HistoryStore:
             self.meetings.setdefault(tuple(sorted((w, l))), []).append(result)
 
         for side, pid, won in (("winner", w, True), ("loser", l, False)):
-            player = self.players.setdefault(pid, Player(id=pid, name=str(getattr(match, f"{side}_name"))))
+            player = self._player(pid, match, side)
+            player.match_days.append(day)
+            if not won and getattr(match, "retired", False):
+                player.last_withdrawal_day = day
             player.rank = rank_or_default(getattr(match, f"{side}_rank"))
             player.last_day = day
             if tour:
@@ -139,6 +156,9 @@ class HistoryStore:
     def meetings_between(self, p1_id: str, p2_id: str) -> list[Result]:
         """Every earlier meeting, most recent first."""
         return list(reversed(self.meetings.get(tuple(sorted((p1_id, p2_id))), [])))
+
+    def _player(self, player_id: str, match, side: str) -> Player:
+        return self.players.setdefault(player_id, Player(id=player_id, name=str(getattr(match, f"{side}_name"))))
 
     def _history(self, player_id: str, surface: str) -> deque:
         return self.records.setdefault((player_id, surface), deque(maxlen=MAX_HISTORY))

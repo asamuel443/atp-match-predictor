@@ -1,6 +1,6 @@
 # ATP Match Predictor
 
-**Compare any two ATP players and predict who wins on hard, clay or grass.** Pick two players by name and get their profiles, surface records, recent form and full head-to-head history, the latest headlines with injury alerts, plus win probabilities from five models trained on over 25 years of matches, through Roland Garros 2026.
+**Compare any two ATP players and predict who wins on hard, clay or grass.** Pick two players by name and get their profiles, surface records, recent form and full head-to-head history, the latest headlines with injury alerts, plus win probabilities from five models that each explain their reasoning. Trained on over 25 years of matches, through Roland Garros 2026.
 
 [![CI](https://github.com/asamuel443/atp-match-predictor/actions/workflows/ci.yml/badge.svg)](https://github.com/asamuel443/atp-match-predictor/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11-3776ab)
@@ -26,11 +26,11 @@ Models are trained on **2005–2023** and tested on **7,415 matches from 2024 to
 | Higher-ranked player wins (baseline) | 64.0% | – | – |
 | KDE baseline (statistical, no training) | 64.9% | 0.635 | 0.222 |
 | Elo rating (no training) | 65.4% | 0.612 | 0.212 |
-| **Logistic regression** | **66.2%** | **0.609** | **0.211** |
-| XGBoost | 65.8% | 0.609 | 0.211 |
-| LightGBM | 66.1% | 0.609 | 0.211 |
+| Logistic regression | 66.1% | **0.606** | **0.210** |
+| **XGBoost** | **66.2%** | 0.607 | **0.210** |
+| LightGBM | 66.0% | 0.607 | **0.210** |
 
-Ranking already captures most of what predicts a tennis match, so beating it is hard. The trained models add about **2 points** by combining ranking with Elo, surface form, head-to-head and serve stats. Logistic regression matches the tree models: once Elo is a feature, the signal is close to linear. Log loss and Brier score measure how well-calibrated the probabilities are (lower is better; a coin flip scores 0.693 and 0.25).
+Ranking already captures most of what predicts a tennis match, so beating it is hard. The trained models add about **2 points** by combining ranking with Elo, surface form, head-to-head and serve stats. Logistic regression keeps pace with the tree models: once Elo is a feature, the signal is close to linear. Log loss and Brier score measure how well-calibrated the probabilities are (lower is better; a coin flip scores 0.693 and 0.25).
 
 When the models are confident they're usually right: for the 18% of matches where logistic regression gave the favorite 80% or more, the favorite won 85% of the time.
 
@@ -41,6 +41,7 @@ When the models are confident they're usually right: for the 18% of matches wher
 | Surface form, KDE, ranking, head-to-head, serve stats | 65.2% |
 | + Elo ratings from tour matches | 65.1% (better log loss, same accuracy) |
 | + Challenger and qualifying matches as history for Elo and form | **66.2%** |
+| + Match fitness (days since last match, matches in last 2 weeks) | 66.2% (log loss 0.609 → 0.606) |
 
 Most players outside the top 100 play mainly Challengers, so tour-only data leaves their ratings thin. Feeding lower-level results into the ratings, while still training and testing only on tour matches, was the single biggest gain.
 
@@ -71,6 +72,7 @@ flowchart LR
 | Head-to-head | Share of earlier meetings won |
 | Serve rates | Aces, double faults and first serves in, per service point |
 | Experience | Number of matches on the surface |
+| Match fitness | Days since the player's last match (any level) and matches in the last two weeks |
 
 Most features are player 1 minus player 2, so swapping the players flips the features rather than producing a different matchup.
 
@@ -85,6 +87,18 @@ Most features are player 1 minus player 2, so swapping the players flips the fea
 **Closed-form KDE.** For Gaussian kernels, P(margin > 0) is Σ wᵢ · Φ(mᵢ / h), so there's no need to evaluate the density on a grid. Bandwidth uses Scott's rule with the effective sample size of the recency weights. A test checks the closed form against numerical integration.
 
 **Lower-level matches as history, not as test cases.** Challenger and tour-qualifying results (186,000 matches) update Elo, surface form and head-to-head, but training and test rows are tour-level only, so accuracy stays comparable with the tour-only version. Player cards and the head-to-head panel also show tour-level results only.
+
+**Injuries: model what can be validated, show what can't.** There's no archive of injury news for past matches, so a news-based injury feature couldn't be trained or tested. The match data does carry injury proxies for every match since 2000, so those were tested directly on the held-out seasons:
+
+| Signal | Result | Used? |
+|---|---|---|
+| Days since last match | For 2,210 test matches involving a player back from 2+ months out: 67.1% → 67.6% accuracy, better log loss | Yes |
+| Matches in the last 2 weeks | Small positive weight (recent form, not fatigue) | Yes |
+| Retired mid-match or gave a walkover recently | Near-zero learned weight; slightly worse right after withdrawals (many are precautionary) | No: shown on the player card instead |
+
+Live injury news is surfaced as an alert next to the predictions. Headlines only count as an injury for a player when the injury word sits next to their name, so "Sinner withdraws as Medvedev joins…" doesn't flag Medvedev.
+
+**Every prediction explains itself.** Each model reports how much every feature pushed it toward each player, in log-odds: TreeSHAP contributions for XGBoost and LightGBM, coefficient × standardized value for logistic regression, and the formula's own terms for the KDE and Elo models. Features are grouped into readable factors (Elo, surface form, ranking, head-to-head, serve, experience, fitness) and described with the real numbers, e.g. *"Favors Daniil Medvedev at 56%. Biggest reason: Elo rating (clay-adjusted 2147 vs 2218). Working for Ben Shelton: ATP ranking (#5 vs #8)."*
 
 **Tuning never touches the test set.** Elo's K-factor and surface weight were picked on 2019–2023 validation seasons. The 2024–2026 test seasons were only scored once settings were fixed.
 
@@ -126,7 +140,7 @@ This rebuilds the features, prints held-out metrics, and writes the models, `sco
 cd backend && .venv/bin/pytest
 ```
 
-40 tests cover score parsing, the closed-form KDE, recency weighting, Elo updates, feature symmetry, the no-look-ahead guarantee, lower-level matches staying out of training rows, surface separation, head-to-head and title counting, the news index (with a recorded feed, no network), and the API (including input validation). GitHub Actions runs the tests and the frontend build on every push.
+56 tests cover score parsing, walkover and retirement handling, the closed-form KDE, recency weighting, Elo updates, fitness features, feature symmetry, the no-look-ahead guarantee, lower-level matches staying out of training rows, head-to-head and title counting, prediction explanations, the news index and injury flag (with a recorded feed, no network), and the API (including input validation). GitHub Actions runs the tests and the frontend build on every push.
 
 ## API
 
@@ -147,7 +161,8 @@ backend/
     api/routes/          players, predictions, models
     ml/data.py           loading, score parsing, round ordering
     data/news.py         Google News RSS → SQLite FTS5 headline index
-    ml/features/         surface profiles, KDE, Elo, history store
+    ml/features/         surface profiles, KDE, Elo, fitness, history store
+    ml/explain.py        per-model explanations from feature contributions
     ml/models/           KDE and Elo baselines, trained-model wrappers
     ml/training/         chronological dataset builder and training script
   data/                  ATP tour, Challenger and qualifying CSVs, 2000 to June 2026 (see license below)
@@ -162,7 +177,8 @@ frontend/src/
 
 - **Data ends at Roland Garros 2026**, the latest snapshot of the dataset. Rankings and form are as of each player's last match in it. A live results feed would keep predictions current.
 - **Slight overconfidence:** in that 80%+ group the favorite wins 85% of the time against 87% predicted, and 62% against 65% in the 60–70% group. Isotonic or Platt calibration would tighten this.
-- **More features:** fatigue (matches in the last 14 days), tournament level and best-of-five vs best-of-three are natural next steps.
+- **News as a model input** needs history: logging headlines daily would, after a season or two, give enough matches to train and test an injury-news feature properly.
+- **More features:** tournament level and best-of-five vs best-of-three are natural next steps.
 - **Betting odds** are the strongest public benchmark (roughly 70% accuracy is often cited); comparing against them would show how close this gets to the market.
 
 ## Data and license

@@ -16,3 +16,10 @@ class EloModel(BaseMatchPredictor):
 
     def predict_proba(self, features: np.ndarray) -> float:
         return float(features[_ELO_PROB] + 0.5)
+
+    def contributions(self, features: np.ndarray) -> np.ndarray:
+        # The whole prediction comes from Elo: its log-odds, attributed to the Elo feature.
+        p = float(np.clip(self.predict_proba(features), 1e-6, 1 - 1e-6))
+        out = np.zeros_like(features, dtype=float)
+        out[_ELO_PROB] = np.log(p / (1 - p))
+        return out

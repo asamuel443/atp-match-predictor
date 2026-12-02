@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from app.ml.data import load_matches
 from app.ml.training.dataset import build_dataset
@@ -92,3 +93,19 @@ def test_lower_level_matches_feed_ratings_but_not_training_rows_or_records(tmp_p
     assert store.players["1"].surface_record == {"Hard": [1, 0]}  # displayed record is tour-only
     assert [r.tournament for r in store.players["1"].recent] == ["Test Open"]
     assert store.meetings_between("1", "3") == []
+
+
+def test_walkovers_and_retirements_are_recorded_but_walkovers_are_not_training_rows(write_season):
+    rows = [
+        make_match("2010-01-04", 1, 2, score="W/O"),
+        make_match("2010-01-18", 3, 1, score="6-3 2-1 RET"),
+        make_match("2010-02-15", 1, 4),
+    ]
+    dataset, store = build(write_season, rows)
+    assert len(dataset) == 2  # the walkover was never played
+    assert store.players["2"].last_withdrawal_day is not None
+    assert len(store.players["2"].match_days) == 0  # a walkover isn't a match played
+    assert store.players["1"].last_withdrawal_day == store.players["1"].match_days[0]  # retired in that match
+    assert store.fitness("1", store.players["1"].match_days[-1] + 10) == {"days_since_match": 10, "matches_last_14d": 1}
+    # Before the third match, player 1 had been out 28 days and player 4 had never played (capped at a year).
+    assert abs(dataset.iloc[1]["layoff_diff"]) == pytest.approx(np.log1p(365) - np.log1p(28))

@@ -25,3 +25,10 @@ class KDEModel(BaseMatchPredictor):
         kde_prob = 0.5 + kde_diff * 0.5
         rank_prob = 0.5 + rank_signal * 0.5
         return float(np.clip(0.7 * kde_prob + 0.3 * rank_prob, 0.01, 0.99))
+
+    def contributions(self, features: np.ndarray) -> np.ndarray:
+        # Each term's shift away from 50%, converted to log-odds (dp/dlogit = 1/4 near 50%).
+        out = np.zeros_like(features, dtype=float)
+        out[_KDE_DIFF] = 4 * 0.7 * 0.5 * features[_KDE_DIFF]
+        out[_RANK_DIFF] = 4 * 0.3 * 0.5 * features[_RANK_DIFF]
+        return out

@@ -153,7 +153,7 @@ export default function PredictPage() {
             <SurfaceBadge surface={result.surface} />
           </div>
 
-          <PlayerComparison player1={result.player1} player2={result.player2} surface={result.surface} />
+          <PlayerComparison player1={result.player1} player2={result.player2} surface={result.surface} asOf={result.as_of} />
 
           {result.p1_news && result.p2_news && (
             <NewsPanel player1={result.player1} player2={result.player2} p1News={result.p1_news} p2News={result.p2_news} />

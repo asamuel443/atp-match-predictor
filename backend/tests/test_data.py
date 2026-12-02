@@ -31,13 +31,17 @@ def test_load_matches_reads_ids_as_strings(write_season):
     assert matches.loc[0, "winner_id"] == "104925"
 
 
-def test_load_matches_drops_walkovers_and_unsupported_surfaces(write_season):
+def test_load_matches_flags_walkovers_and_retirements_and_drops_unsupported_surfaces(write_season):
     folder = write_season([
         make_match("2010-01-04", 1, 2),
         make_match("2010-01-04", 3, 4, score="W/O"),
-        make_match("2010-01-04", 5, 6, surface="Carpet"),
+        make_match("2010-01-04", 5, 6, score="6-3 2-1 RET"),
+        make_match("2010-01-04", 7, 8, surface="Carpet"),
     ])
-    assert len(load_matches(folder)) == 1
+    matches = load_matches(folder).set_index("winner_id")
+    assert list(matches.index) == ["1", "3", "5"]
+    assert list(matches["walkover"]) == [False, True, False]
+    assert list(matches["retired"]) == [False, False, True]
 
 
 def test_load_matches_orders_rounds_within_a_tournament(write_season):

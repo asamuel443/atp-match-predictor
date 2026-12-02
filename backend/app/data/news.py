@@ -34,6 +34,21 @@ INJURY_RE = re.compile(
 
 _analyzer = SentimentIntensityAnalyzer()
 
+# How close an injury word must be to the player's surname to count as being about them:
+# shortly after ("Sinner has undergone surgery") or just before ("Injury forces Sinner out").
+WORDS_AFTER_NAME = 8
+WORDS_BEFORE_NAME = 2
+
+
+def mentions_injury(title: str, player_name: str) -> bool:
+    """True if the headline reports an injury or withdrawal for this player, not someone else in it."""
+    words = re.findall(r"[\w']+", _fold(title).lower())
+    surname = _fold(player_name).lower().split()[-1]
+    name_at = [i for i, w in enumerate(words) if w == surname or w == f"{surname}'s"]
+    injury_at = [i for i, w in enumerate(words) if INJURY_RE.fullmatch(w)]
+    injury_at += [i for i in range(len(words) - 1) if INJURY_RE.fullmatch(f"{words[i]} {words[i + 1]}")]
+    return any(0 < k - n <= WORDS_AFTER_NAME or 0 < n - k <= WORDS_BEFORE_NAME for n in name_at for k in injury_at)
+
 
 def _fold(text: str) -> str:
     return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
@@ -107,7 +122,7 @@ def search(player_name: str, limit: int = MAX_HEADLINES) -> list[dict]:
             "link": link,
             "published": datetime.fromtimestamp(published, timezone.utc).strftime("%Y-%m-%d"),
             "sentiment": round(_analyzer.polarity_scores(title)["compound"], 3),
-            "injury": bool(INJURY_RE.search(title)),
+            "injury": mentions_injury(title, player_name),
         }
         for title, source, link, published in rows
     ]

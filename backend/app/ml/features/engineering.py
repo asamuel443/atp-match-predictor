@@ -99,6 +99,25 @@ def empty_profile() -> dict:
     }
 
 
+# Signals of rust and recent form, computed by history.HistoryStore.fitness().
+# (A recent retirement or walkover was also tested as a feature; it got ~zero weight and made
+# predictions slightly worse right after withdrawals, so it's shown to users but not modeled.)
+NEUTRAL_FITNESS = {"days_since_match": 14, "matches_last_14d": 0}
+LAYOFF_CAP_DAYS = 365
+
+
+def fitness_profile(match_days: list[int], reference_day: int) -> dict:
+    """
+    days_since_match: time away, a proxy for injury or rust (capped at a year).
+    matches_last_14d: recent workload.
+    """
+    days_since = min(reference_day - match_days[-1], LAYOFF_CAP_DAYS) if match_days else LAYOFF_CAP_DAYS
+    return {
+        "days_since_match": max(days_since, 0),
+        "matches_last_14d": sum(1 for d in match_days if reference_day - d < 14),
+    }
+
+
 def build_matchup_features(
     p1_profile: dict,
     p2_profile: dict,
@@ -109,6 +128,8 @@ def build_matchup_features(
     elo_overall_diff: float = 0.0,
     elo_surface_diff: float = 0.0,
     elo_win_prob: float = 0.5,
+    p1_fitness: dict | None = None,
+    p2_fitness: dict | None = None,
 ) -> np.ndarray:
     """
     Combine two player surface profiles into a single feature vector.
@@ -117,6 +138,7 @@ def build_matchup_features(
     """
     rank_diff = (p2_rank - p1_rank) / max(p1_rank + p2_rank, 1)
     h2h_rate = (h2h_p1_wins / h2h_total) if h2h_total > 0 else 0.5
+    f1, f2 = p1_fitness or NEUTRAL_FITNESS, p2_fitness or NEUTRAL_FITNESS
 
     return np.array([
         p1_profile["kde_win_prob"] - p2_profile["kde_win_prob"],
@@ -133,6 +155,8 @@ def build_matchup_features(
         elo_overall_diff / 400,  # Elo points, scaled so 1.0 = 10:1 odds
         elo_surface_diff / 400,
         elo_win_prob - 0.5,
+        np.log1p(f1["days_since_match"]) - np.log1p(f2["days_since_match"]),
+        f1["matches_last_14d"] - f2["matches_last_14d"],
     ], dtype=float)
 
 
@@ -151,4 +175,6 @@ FEATURE_NAMES = [
     "elo_diff",
     "surface_elo_diff",
     "elo_prob_centered",
+    "layoff_diff",
+    "workload_diff",
 ]

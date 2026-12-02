@@ -64,10 +64,16 @@ def load_matches(data_dir: Path = DATA_DIR, include_lower_levels: bool = True) -
     df["winner_id"] = df["winner_id"].astype(int).astype(str)
     df["loser_id"] = df["loser_id"].astype(int).astype(str)
 
+    # Walkovers (the loser withdrew before playing) and retirements (quit mid-match) are kept
+    # as injury signals. Walkovers have no games and never become training rows.
+    score = df["score"].astype(str).str.upper()
+    df["walkover"] = score.str.contains("W/O|WALKOVER", regex=True)
+    df["retired"] = score.str.contains("RET", regex=False)
     games = df["score"].map(parse_games)
-    df = df[games.notna()].copy()
-    df["winner_games"] = [g[0] for g in games.dropna()]
-    df["loser_games"] = [g[1] for g in games.dropna()]
+    df = df[games.notna() | df["walkover"]].copy()
+    games = games[df.index]
+    df["winner_games"] = [g[0] if g else 0 for g in games]
+    df["loser_games"] = [g[1] if g else 0 for g in games]
 
     # Every match carries its tournament's start date, so order rounds explicitly:
     # a final must come after the semifinals it depends on.
