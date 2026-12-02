@@ -112,6 +112,7 @@ def train_and_save() -> dict:
     scores = {
         "trained_at": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         "data_through": f"{matches['date'].max():%Y-%m-%d}",
+        "latest_event": f"{matches.iloc[-1]['tourney_name']} {matches['date'].max():%Y}",
         "train_seasons": f"{int(train['year'].min())}-{test_start - 1}",
         "test_seasons": f"{test_start}-{final_year}",
         "n_train": int(len(train)),

@@ -78,7 +78,7 @@ export default function PredictPage() {
         <h1 className="text-3xl font-bold text-white">ATP Match Predictor</h1>
         <p className="mt-2 text-gray-400">
           Pick two players and a surface to compare their records, form and head-to-head, and see who four models
-          expect to win{scores && <>. Uses ATP match data through {scores.data_through}</>}.
+          expect to win{scores && <>. Uses ATP results through {scores.latest_event}</>}.
         </p>
       </header>
 

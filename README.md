@@ -1,6 +1,6 @@
 # ATP Match Predictor
 
-**Compare any two ATP players and predict who wins on hard, clay or grass.** Pick two players by name and get their profiles, surface records, recent form and full head-to-head history, plus win probabilities from four models trained on 25 years of tour-level matches.
+**Compare any two ATP players and predict who wins on hard, clay or grass.** Pick two players by name and get their profiles, surface records, recent form and full head-to-head history, plus win probabilities from four models trained on over 25 years of tour-level matches, through Roland Garros 2026.
 
 [![CI](https://github.com/asamuel443/atp-match-predictor/actions/workflows/ci.yml/badge.svg)](https://github.com/asamuel443/atp-match-predictor/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.11-3776ab)
@@ -19,27 +19,27 @@
 
 ## Results
 
-Models are trained on **2005–2021** and tested on **8,869 matches from 2022–2024** that they never saw. The baseline is the rule most people would use: pick the higher-ranked player.
+Models are trained on **2005–2023** and tested on **7,415 matches from 2024 to mid-2026** that they never saw. The baseline is the rule most people would use: pick the higher-ranked player.
 
 | Model | Test accuracy | Log loss | Brier score |
 |---|---|---|---|
 | Higher-ranked player wins (baseline) | 64.0% | – | – |
-| KDE baseline (statistical, no training) | 63.9% | 0.636 | 0.223 |
-| Logistic regression | 64.5% | 0.623 | 0.217 |
-| **XGBoost** | **65.6%** | **0.615** | **0.214** |
-| LightGBM | 65.5% | 0.616 | 0.214 |
+| KDE baseline (statistical, no training) | 63.9% | 0.637 | 0.223 |
+| Logistic regression | 64.7% | 0.627 | 0.219 |
+| XGBoost | 65.1% | 0.621 | 0.216 |
+| **LightGBM** | **65.2%** | **0.621** | **0.217** |
 
-Ranking already captures most of what predicts a tennis match, so beating it is hard; the gradient-boosted models add about 1.5 points by combining it with surface form, head-to-head and serve stats. Log loss and Brier score measure how well-calibrated the probabilities are (lower is better; a coin flip scores 0.693 and 0.25).
+Ranking already captures most of what predicts a tennis match, so beating it is hard; the gradient-boosted models add a little over a point by combining it with surface form, head-to-head and serve stats. Log loss and Brier score measure how well-calibrated the probabilities are (lower is better; a coin flip scores 0.693 and 0.25).
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    CSV[(ATP matches<br/>2000–2024)] --> Load[Load & order<br/>by date and round]
+    CSV[(ATP matches<br/>2000–2026)] --> Load[Load & order<br/>by date and round]
     Load --> Walk[Walk matches<br/>chronologically]
     Walk -- features from<br/>earlier matches only --> DS[Training set]
     Walk -- then record result --> Store[(Player history<br/>store)]
-    DS --> Train[Train on 2005–2021<br/>test on 2022–2024]
+    DS --> Train[Train on 2005–2023<br/>test on 2024–2026]
     Train --> Models[Logistic · XGBoost<br/>LightGBM · KDE]
     Store --> API[FastAPI]
     Models --> API
@@ -130,7 +130,7 @@ backend/
     ml/features/         surface profiles, KDE, history store
     ml/models/           KDE baseline and trained-model wrappers
     ml/training/         chronological dataset builder and training script
-  data/                  ATP match CSVs, 2000–2024 (see license below)
+  data/                  ATP match CSVs, 2000 to June 2026 (see license below)
   ml_models/             trained models, scores, player history store
   tests/
 frontend/src/
@@ -140,7 +140,7 @@ frontend/src/
 
 ## Limitations and next steps
 
-- **Data ends in December 2024.** Rankings and form are as of each player's last match in the dataset. A live results feed would keep predictions current.
+- **Data ends at Roland Garros 2026**, the latest snapshot of the dataset. Rankings and form are as of each player's last match in it. A live results feed would keep predictions current.
 - **Elo ratings** are a strong signal in the tennis-prediction literature and would be a natural next feature, alongside fatigue (matches in the last 14 days) and tournament level.
 - **Calibration plots** and a comparison against bookmaker odds would show how trustworthy the probabilities are, not just how often the favorite wins.
 

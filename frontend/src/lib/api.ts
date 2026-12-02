@@ -28,6 +28,7 @@ export interface ModelInfo {
 
 export interface Scores {
   data_through: string;
+  latest_event: string;
   train_seasons: string;
   test_seasons: string;
   n_train: number;

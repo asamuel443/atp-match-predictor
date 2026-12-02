@@ -1,31 +1,32 @@
 {
   "trained_at": "2026-12-02",
-  "data_through": "2024-12-18",
-  "train_seasons": "2005-2021",
-  "test_seasons": "2022-2024",
-  "n_train": 48390,
-  "n_test": 8869,
-  "baseline_rank_accuracy": 0.64020746420115,
+  "data_through": "2026-05-25",
+  "latest_event": "Roland Garros 2026",
+  "train_seasons": "2005-2023",
+  "test_seasons": "2024-2026",
+  "n_train": 54203,
+  "n_test": 7415,
+  "baseline_rank_accuracy": 0.6396493594066083,
   "models": {
     "kde": {
-      "accuracy": 0.6390799413688127,
-      "log_loss": 0.6359472898010147,
-      "brier": 0.22263958218556748
+      "accuracy": 0.638570465273095,
+      "log_loss": 0.636603031856383,
+      "brier": 0.22292086769345784
     },
     "logistic": {
-      "accuracy": 0.6452813169466681,
-      "log_loss": 0.6231015523731012,
-      "brier": 0.21728721259345699
+      "accuracy": 0.6473364801078895,
+      "log_loss": 0.6268415510671858,
+      "brier": 0.2188310783890949
     },
     "xgboost": {
-      "accuracy": 0.6563310407035743,
-      "log_loss": 0.6151690048848057,
-      "brier": 0.213843946955104
+      "accuracy": 0.6509777478084963,
+      "log_loss": 0.6207685580567053,
+      "brier": 0.21633663730641273
     },
     "lightgbm": {
-      "accuracy": 0.6549780133047695,
-      "log_loss": 0.6161686269124376,
-      "brier": 0.2141231427411194
+      "accuracy": 0.6524612272420769,
+      "log_loss": 0.6214248877723015,
+      "brier": 0.21661071614958338
     }
   }
 }
