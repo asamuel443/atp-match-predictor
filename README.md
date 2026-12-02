@@ -183,7 +183,7 @@ frontend/src/
 Injuries are the biggest gap in any results-based model. Current work:
 
 - **Injury what-if:** mark a player as injured or just returning, and re-run the prediction with the layoff effect the model already learned from real match data.
-- **News history:** headlines are being logged so that, after a season or two, an injury-news feature can be trained and tested on real outcomes rather than guessed.
+- **News history:** a daily job to archive headlines, so that after a season or two an injury-news feature can be trained and tested on real outcomes rather than guessed.
 - **More match-data signals:** repeated retirements within a year and shrinking match lengths, evaluated on held-out seasons like the existing fitness features.
 
 ## Limitations and next steps
