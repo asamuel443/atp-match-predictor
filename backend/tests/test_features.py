@@ -10,7 +10,7 @@ from app.ml.features.engineering import (
     surface_profile,
 )
 
-DIFF_FEATURES = [i for i, n in enumerate(FEATURE_NAMES) if n.endswith("_diff") or n == "h2h_rate_centered"]
+DIFF_FEATURES = [i for i, n in enumerate(FEATURE_NAMES) if n.endswith(("_diff", "_centered"))]
 
 
 def record(day, margin, ace_rate=0.1):
@@ -61,6 +61,8 @@ def test_missing_serve_stats_fall_back_to_tour_average():
 def test_swapping_players_negates_every_differential():
     a = surface_profile([record(0, 4), record(5, 2), record(9, -1)], 10)
     b = surface_profile([record(0, -3), record(5, 1), record(9, -5)], 10)
-    forward = build_matchup_features(a, b, 5, 40, h2h_p1_wins=3, h2h_total=4)
-    reverse = build_matchup_features(b, a, 40, 5, h2h_p1_wins=1, h2h_total=4)
+    forward = build_matchup_features(a, b, 5, 40, h2h_p1_wins=3, h2h_total=4,
+                                     elo_overall_diff=120, elo_surface_diff=80, elo_win_prob=0.62)
+    reverse = build_matchup_features(b, a, 40, 5, h2h_p1_wins=1, h2h_total=4,
+                                     elo_overall_diff=-120, elo_surface_diff=-80, elo_win_prob=0.38)
     np.testing.assert_allclose(forward[DIFF_FEATURES], -reverse[DIFF_FEATURES])

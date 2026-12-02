@@ -4,11 +4,13 @@ const pct = (n: number) => `${Math.round(n * 100)}%`;
 
 /** The inputs behind the prediction, side by side, so the result is explainable. */
 export default function MatchupStats({ result }: { result: PredictionResponse }) {
-  const { player1, player2, p1_form, p2_form, head_to_head, surface } = result;
+  const { player1, player2, p1_form, p2_form, head_to_head_all_levels: h2h, surface } = result;
 
   const rows: { label: string; p1: string; p2: string; hint?: string }[] = [
     { label: "ATP ranking", p1: `#${player1.rank}`, p2: `#${player2.rank}` },
-    { label: "Head-to-head", p1: String(head_to_head[0]), p2: String(head_to_head[1]), hint: "All surfaces" },
+    { label: "Elo rating", p1: String(p1_form.elo), p2: String(p2_form.elo), hint: "Tour, Challenger and qualifying matches" },
+    { label: `${surface} Elo`, p1: String(p1_form.surface_elo), p2: String(p2_form.surface_elo), hint: "Blended with surface results" },
+    { label: "Head-to-head", p1: String(h2h[0]), p2: String(h2h[1]), hint: "All surfaces and levels" },
     { label: `${surface} matches`, p1: String(p1_form.matches), p2: String(p2_form.matches), hint: "Most recent 120 used" },
     { label: `${surface} win rate`, p1: pct(p1_form.weighted_win_rate), p2: pct(p2_form.weighted_win_rate), hint: "Recent matches weigh more" },
     { label: "KDE win probability", p1: pct(p1_form.kde_win_prob), p2: pct(p2_form.kde_win_prob), hint: "P(game margin > 0)" },

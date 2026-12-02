@@ -23,7 +23,7 @@ def build_dataset(matches: pd.DataFrame, seed: int = 42) -> tuple[pd.DataFrame, 
 
     for m in matches.itertuples(index=False):
         day = to_day(m.date)
-        if m.date.year >= FIRST_FEATURE_YEAR:
+        if m.tour and m.date.year >= FIRST_FEATURE_YEAR:
             w_rank, l_rank = rank_or_default(m.winner_rank), rank_or_default(m.loser_rank)
             if rng.random() < 0.5:
                 rows.append(store.features(m.winner_id, m.loser_id, m.surface, day, w_rank, l_rank))

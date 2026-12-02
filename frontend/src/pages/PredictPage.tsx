@@ -8,7 +8,7 @@ import PlayerComparison from "../components/players/PlayerComparison";
 import HeadToHead from "../components/players/HeadToHead";
 import PredictionCard from "../components/predictions/PredictionCard";
 import MatchupStats from "../components/predictions/MatchupStats";
-import SentimentMeter from "../components/predictions/SentimentMeter";
+import NewsPanel from "../components/predictions/NewsPanel";
 import SurfaceBadge from "../components/common/SurfaceBadge";
 import ModelScoreChart from "../components/models/ModelScoreChart";
 
@@ -77,7 +77,7 @@ export default function PredictPage() {
       <header>
         <h1 className="text-3xl font-bold text-white">ATP Match Predictor</h1>
         <p className="mt-2 text-gray-400">
-          Pick two players and a surface to compare their records, form and head-to-head, and see who four models
+          Pick two players and a surface to compare their records, form and head-to-head, and see who five models
           expect to win{scores && <>. Uses ATP results through {scores.latest_event}</>}.
         </p>
       </header>
@@ -155,6 +155,10 @@ export default function PredictPage() {
 
           <PlayerComparison player1={result.player1} player2={result.player2} surface={result.surface} />
 
+          {result.p1_news && result.p2_news && (
+            <NewsPanel player1={result.player1} player2={result.player2} p1News={result.p1_news} p2News={result.p2_news} />
+          )}
+
           <h3 className="pt-2 text-lg font-semibold text-white">Who wins on {result.surface.toLowerCase()}?</h3>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {result.predictions.map((pred) => (
@@ -171,15 +175,6 @@ export default function PredictPage() {
           <HeadToHead result={result} />
           <MatchupStats result={result} />
 
-          {result.p1_sentiment !== null && result.p2_sentiment !== null && (
-            <div className="space-y-3 rounded-xl border border-gray-700 bg-gray-800 p-4">
-              <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-400">
-                News sentiment <span className="font-normal normal-case text-gray-500">(last 30 days, context only)</span>
-              </h3>
-              <SentimentMeter name={result.player1.name} score={result.p1_sentiment} />
-              <SentimentMeter name={result.player2.name} score={result.p2_sentiment} />
-            </div>
-          )}
         </section>
       )}
 

@@ -106,6 +106,9 @@ def build_matchup_features(
     p2_rank: int,
     h2h_p1_wins: int,
     h2h_total: int,
+    elo_overall_diff: float = 0.0,
+    elo_surface_diff: float = 0.0,
+    elo_win_prob: float = 0.5,
 ) -> np.ndarray:
     """
     Combine two player surface profiles into a single feature vector.
@@ -127,6 +130,9 @@ def build_matchup_features(
         p2_profile["match_count"],
         p1_profile["kde_win_prob"],
         p2_profile["kde_win_prob"],
+        elo_overall_diff / 400,  # Elo points, scaled so 1.0 = 10:1 odds
+        elo_surface_diff / 400,
+        elo_win_prob - 0.5,
     ], dtype=float)
 
 
@@ -142,4 +148,7 @@ FEATURE_NAMES = [
     "p2_match_count",
     "p1_kde_abs",
     "p2_kde_abs",
+    "elo_diff",
+    "surface_elo_diff",
+    "elo_prob_centered",
 ]

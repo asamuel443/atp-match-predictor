@@ -60,6 +60,23 @@ class SurfaceForm(BaseModel):
     kde_win_prob: float
     ace_rate: float
     first_serve_pct: float
+    elo: float           # overall Elo rating
+    surface_elo: float   # blended toward the surface rating with surface experience
+
+
+class Headline(BaseModel):
+    title: str
+    source: str
+    link: str
+    published: str
+    sentiment: float  # VADER compound score in [-1, 1]
+    injury: bool
+
+
+class PlayerNews(BaseModel):
+    headlines: list[Headline]
+    sentiment: float | None  # average over headlines
+    injury_alert: bool
 
 
 class PredictionResponse(BaseModel):
@@ -67,11 +84,12 @@ class PredictionResponse(BaseModel):
     player2: PlayerProfile
     surface: str
     as_of: str  # predictions use match history up to this date
-    head_to_head: tuple[int, int]  # (player 1 wins, player 2 wins)
+    head_to_head: tuple[int, int]  # tour-level (player 1 wins, player 2 wins)
+    head_to_head_all_levels: tuple[int, int]  # including Challenger and qualifying; this is what the models use
     meetings: list[MatchResult]  # most recent first
     p1_form: SurfaceForm
     p2_form: SurfaceForm
-    # Recent news sentiment in [-1, 1]. Shown for context only; not a model input.
-    p1_sentiment: float | None = None
-    p2_sentiment: float | None = None
+    # Recent headlines for context only; not a model input. None if news is unavailable.
+    p1_news: PlayerNews | None = None
+    p2_news: PlayerNews | None = None
     predictions: list[ModelPrediction]

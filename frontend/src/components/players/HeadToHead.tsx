@@ -10,7 +10,9 @@ export default function HeadToHead({ result }: { result: PredictionResponse }) {
   return (
     <div className="rounded-xl border border-gray-700 bg-gray-800 p-5">
       <div className="mb-4 flex items-center justify-between">
-        <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-400">Head-to-head</h3>
+        <h3 className="text-sm font-semibold uppercase tracking-wide text-gray-400">
+          Head-to-head <span className="font-normal normal-case text-gray-500">(tour level)</span>
+        </h3>
         <div className="text-lg font-bold tabular-nums">
           <span className="text-blue-300">{p1Wins}</span>
           <span className="mx-2 text-gray-500">–</span>

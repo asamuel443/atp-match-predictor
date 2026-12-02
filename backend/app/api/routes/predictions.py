@@ -3,10 +3,9 @@ from datetime import date, timedelta
 
 from fastapi import APIRouter, HTTPException
 
-from app.core.config import get_settings
 from app.ml.data import SURFACES
 from app.ml.features.history import HistoryStore, Player, Result
-from app.ml.features.sentiment import player_sentiment_score
+from app.data.news import player_news
 from app.ml.models.registry import get_registry, get_store
 from app.schemas.prediction import (
     MatchResult,
@@ -69,16 +68,9 @@ def surface_form(store: HistoryStore, player_id: str, surface: str) -> SurfaceFo
         kde_win_prob=round(p["kde_win_prob"], 4),
         ace_rate=round(p["ace_rate"], 4),
         first_serve_pct=round(p["first_serve_pct"], 4),
+        elo=round(store.elo.rating(player_id)),
+        surface_elo=round(store.elo.blended(player_id, surface)),
     )
-
-
-async def news_sentiment(name: str) -> float | None:
-    if not get_settings().newsapi_enabled:
-        return None
-    try:
-        return round(await player_sentiment_score(name), 4)
-    except Exception:
-        return None  # news is optional context; never fail a prediction over it
 
 
 @router.post("/", response_model=PredictionResponse)
@@ -114,19 +106,22 @@ async def predict_match(req: PredictionRequest):
             trained=getattr(model, "is_trained", True),
         ))
 
-    p1_sentiment, p2_sentiment = await asyncio.gather(news_sentiment(p1.name), news_sentiment(p2.name))
+    p1_news, p2_news = await asyncio.gather(player_news(p1.name), player_news(p2.name))
     p1_wins, total = store.head_to_head(p1.id, p2.id)
+    meetings = store.meetings_between(p1.id, p2.id)  # tour-level only
+    p1_tour_wins = sum(m.winner_id == p1.id for m in meetings)
 
     return PredictionResponse(
         player1=player_profile(p1, store.last_day),
         player2=player_profile(p2, store.last_day),
         surface=surface,
         as_of=day_to_iso(store.last_day),
-        head_to_head=(p1_wins, total - p1_wins),
-        meetings=[match_result(r) for r in store.meetings_between(p1.id, p2.id)],
+        head_to_head=(p1_tour_wins, len(meetings) - p1_tour_wins),
+        head_to_head_all_levels=(p1_wins, total - p1_wins),
+        meetings=[match_result(r) for r in meetings],
         p1_form=surface_form(store, p1.id, surface),
         p2_form=surface_form(store, p2.id, surface),
-        p1_sentiment=p1_sentiment,
-        p2_sentiment=p2_sentiment,
+        p1_news=p1_news,
+        p2_news=p2_news,
         predictions=predictions,
     )

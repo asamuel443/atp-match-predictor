@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 
 from app.ml.data import rank_or_default, safe_ratio
+from app.ml.features.elo import EloBook
 from app.ml.features.engineering import MatchRecord, build_matchup_features, surface_profile
 
 MAX_HISTORY = 120  # per player and surface; older matches have negligible recency weight
@@ -38,6 +39,7 @@ class Player:
     name: str
     rank: int = 500
     last_day: int = 0
+    last_tour_day: int = 0
     country: str = ""
     hand: str = ""                      # "R", "L" or "U" (unknown)
     height_cm: int | None = None
@@ -57,6 +59,7 @@ class HistoryStore:
     h2h_wins: dict[tuple[str, str], int] = field(default_factory=dict)
     meetings: dict[tuple[str, str], list[Result]] = field(default_factory=dict)  # keyed by sorted id pair
     players: dict[str, Player] = field(default_factory=dict)
+    elo: EloBook = field(default_factory=EloBook)
     last_day: int = 0
 
     def profile(self, player_id: str, surface: str, reference_day: int) -> dict:
@@ -74,6 +77,9 @@ class HistoryStore:
             self.profile(p1_id, surface, reference_day),
             self.profile(p2_id, surface, reference_day),
             p1_rank, p2_rank, h2h_p1_wins, h2h_total,
+            elo_overall_diff=self.elo.rating(p1_id) - self.elo.rating(p2_id),
+            elo_surface_diff=self.elo.rating(p1_id, surface) - self.elo.rating(p2_id, surface),
+            elo_win_prob=self.elo.win_probability(p1_id, p2_id, surface),
         )
 
     def record(self, match, day: int) -> None:
@@ -94,18 +100,25 @@ class HistoryStore:
             first_in=safe_ratio(match.l_1stIn, match.l_svpt),
         ))
         self.h2h_wins[(w, l)] = self.h2h_wins.get((w, l), 0) + 1
+        self.elo.update(w, l, match.surface)
 
         result = Result(
             day=day, tournament=str(match.tourney_name), round=str(match.round), surface=match.surface,
             winner_id=w, winner_name=str(match.winner_name), loser_id=l, loser_name=str(match.loser_name),
             score=str(match.score),
         )
-        self.meetings.setdefault(tuple(sorted((w, l))), []).append(result)
+        # Challenger and qualifying matches feed ratings and form above, but the displayed
+        # records, recent results and head-to-head history are tour-level only.
+        tour = bool(getattr(match, "tour", True))
+        if tour:
+            self.meetings.setdefault(tuple(sorted((w, l))), []).append(result)
 
         for side, pid, won in (("winner", w, True), ("loser", l, False)):
             player = self.players.setdefault(pid, Player(id=pid, name=str(getattr(match, f"{side}_name"))))
             player.rank = rank_or_default(getattr(match, f"{side}_rank"))
             player.last_day = day
+            if tour:
+                player.last_tour_day = day
             player.country = _text(getattr(match, f"{side}_ioc", "")) or player.country
             player.hand = _text(getattr(match, f"{side}_hand", "")) or player.hand
             height = pd.to_numeric(getattr(match, f"{side}_ht", None), errors="coerce")
@@ -114,6 +127,8 @@ class HistoryStore:
             age = pd.to_numeric(getattr(match, f"{side}_age", None), errors="coerce")
             if not pd.isna(age):
                 player.birth_day = int(day - float(age) * 365.25)
+            if not tour:
+                continue
             record = player.surface_record.setdefault(match.surface, [0, 0])
             record[0 if won else 1] += 1
             player.recent.append(result)
@@ -129,9 +144,11 @@ class HistoryStore:
         return self.records.setdefault((player_id, surface), deque(maxlen=MAX_HISTORY))
 
     def trimmed(self, active_since_day: int) -> "HistoryStore":
-        """A smaller copy with only players active since the given day, for serving."""
-        keep = {pid for pid, p in self.players.items() if p.last_day >= active_since_day}
+        """A smaller copy with only players active on tour since the given day, for serving."""
+        keep = {pid for pid, p in self.players.items() if p.last_tour_day >= active_since_day}
         store = HistoryStore(last_day=self.last_day)
+        store.elo.ratings = {k: v for k, v in self.elo.ratings.items() if k[0] in keep}
+        store.elo.matches = {k: v for k, v in self.elo.matches.items() if k[0] in keep}
         store.records.update({k: v for k, v in self.records.items() if k[0] in keep})
         store.h2h_wins.update({k: v for k, v in self.h2h_wins.items() if k[0] in keep and k[1] in keep})
         store.meetings.update({k: v for k, v in self.meetings.items() if k[0] in keep and k[1] in keep})

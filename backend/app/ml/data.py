@@ -16,8 +16,11 @@ SURFACES = ["Hard", "Clay", "Grass"]
 
 _SET_RE = re.compile(r"(\d+)-(\d+)")
 
-# Round-robin stages come before knockouts; the bronze match is played alongside the final.
-ROUND_ORDER = {"RR": 1, "R128": 2, "R64": 3, "R32": 4, "R16": 5, "QF": 6, "SF": 7, "BR": 8, "F": 9}
+# Qualifying comes first, round-robin stages before knockouts; the bronze match is played alongside the final.
+ROUND_ORDER = {
+    "Q1": 1, "Q2": 2, "Q3": 3, "Q4": 4, "RR": 5,
+    "R128": 6, "R64": 7, "R32": 8, "R16": 9, "QF": 10, "SF": 11, "BR": 12, "F": 13,
+}
 
 
 def parse_games(score: str) -> tuple[int, int] | None:
@@ -33,12 +36,26 @@ def parse_games(score: str) -> tuple[int, int] | None:
     return sum(int(w) for w, _ in sets), sum(int(l) for _, l in sets)
 
 
-def load_matches(data_dir: Path = DATA_DIR) -> pd.DataFrame:
-    """Every tour-level season file in data_dir from FIRST_YEAR on, sorted chronologically."""
-    paths = sorted(p for p in data_dir.glob("atp_matches_[0-9][0-9][0-9][0-9].csv") if int(p.stem[-4:]) >= FIRST_YEAR)
-    if not paths:
+def _season_files(data_dir: Path, pattern: str) -> list[Path]:
+    return sorted(p for p in data_dir.glob(pattern) if int(p.stem[-4:]) >= FIRST_YEAR)
+
+
+def load_matches(data_dir: Path = DATA_DIR, include_lower_levels: bool = True) -> pd.DataFrame:
+    """
+    Every season file in data_dir from FIRST_YEAR on, sorted chronologically.
+
+    Tour-level matches have tour=True. With include_lower_levels, Challenger and tour qualifying
+    matches are added with tour=False: they feed ratings and form, since that's where most
+    players outside the top 100 compete, but models are only trained and scored on tour matches.
+    """
+    tour_paths = _season_files(data_dir, "atp_matches_[0-9][0-9][0-9][0-9].csv")
+    if not tour_paths:
         raise FileNotFoundError(f"No atp_matches_YYYY.csv files in {data_dir}")
-    df = pd.concat((pd.read_csv(p, low_memory=False) for p in paths), ignore_index=True)
+    frames = [pd.read_csv(p, low_memory=False).assign(tour=True) for p in tour_paths]
+    if include_lower_levels:
+        lower = _season_files(data_dir, "atp_matches_qual_chall_[0-9][0-9][0-9][0-9].csv")
+        frames += [pd.read_csv(p, low_memory=False).assign(tour=False) for p in lower]
+    df = pd.concat(frames, ignore_index=True)
 
     df["date"] = pd.to_datetime(df["tourney_date"].astype(str), format="%Y%m%d", errors="coerce")
     df["surface"] = df["surface"].astype(str).str.strip().str.title()

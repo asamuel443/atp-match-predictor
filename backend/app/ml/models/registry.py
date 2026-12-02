@@ -6,6 +6,7 @@ from pathlib import Path
 from app.core.config import get_settings
 from app.ml.features.history import HistoryStore
 from app.ml.models.base import BaseMatchPredictor
+from app.ml.models.elo_model import EloModel
 from app.ml.models.kde_model import KDEModel
 from app.ml.models.sklearn_models import LightGBMModel, LogisticModel, XGBoostModel
 
@@ -14,6 +15,7 @@ from app.ml.models.sklearn_models import LightGBMModel, LogisticModel, XGBoostMo
 def get_registry() -> dict[str, BaseMatchPredictor]:
     return {
         "kde": KDEModel(),
+        "elo": EloModel(),
         "logistic": LogisticModel(),
         "xgboost": XGBoostModel(),
         "lightgbm": LightGBMModel(),

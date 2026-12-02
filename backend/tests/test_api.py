@@ -19,6 +19,10 @@ def client(write_season, monkeypatch):
     _, store = build_dataset(load_matches(write_season(rows)))
     monkeypatch.setattr(registry, "get_store", lambda: store)
     monkeypatch.setattr("app.api.routes.predictions.get_store", lambda: store)
+
+    async def no_news(name):
+        return None
+    monkeypatch.setattr("app.api.routes.predictions.player_news", no_news)
     return TestClient(app)
 
 
@@ -33,11 +37,12 @@ def test_prediction_returns_every_model_with_probabilities_that_sum_to_one(clien
     body = res.json()
     assert body["surface"] == "Hard"
     assert body["head_to_head"] == [1, 0]
+    assert body["head_to_head_all_levels"] == [1, 0]
     assert [m["winner_name"] for m in body["meetings"]] == ["Jannik Sinner"]
     assert body["player1"]["surface_records"]["Hard"] == {"wins": 1, "losses": 0}
     assert body["player2"]["recent"][0]["tournament"] == "Test Open"  # most recent first
     assert body["player1"]["hand"] == "Right"
-    assert {p["model_id"] for p in body["predictions"]} == {"kde", "logistic", "xgboost", "lightgbm"}
+    assert {p["model_id"] for p in body["predictions"]} == {"kde", "elo", "logistic", "xgboost", "lightgbm"}
     for p in body["predictions"]:
         assert p["p1_win_probability"] + p["p2_win_probability"] == pytest.approx(1)
 

@@ -51,6 +51,23 @@ export interface SurfaceForm {
   kde_win_prob: number;
   ace_rate: number;
   first_serve_pct: number;
+  elo: number;
+  surface_elo: number;
+}
+
+export interface Headline {
+  title: string;
+  source: string;
+  link: string;
+  published: string;
+  sentiment: number;
+  injury: boolean;
+}
+
+export interface PlayerNews {
+  headlines: Headline[];
+  sentiment: number | null;
+  injury_alert: boolean;
 }
 
 export interface MatchResult {
@@ -80,11 +97,12 @@ export interface PredictionResponse {
   surface: Surface;
   as_of: string;
   head_to_head: [number, number];
+  head_to_head_all_levels: [number, number];
   meetings: MatchResult[];
   p1_form: SurfaceForm;
   p2_form: SurfaceForm;
-  p1_sentiment: number | null;
-  p2_sentiment: number | null;
+  p1_news: PlayerNews | null;
+  p2_news: PlayerNews | null;
   predictions: ModelPrediction[];
 }
 

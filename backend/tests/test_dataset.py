@@ -76,3 +76,19 @@ def test_store_tracks_profile_records_titles_and_meetings(write_season):
     assert round(p1.age_on(store.last_day), 1) == 23.0
     assert [r.day for r in store.meetings_between("2", "1")] == sorted((r.day for r in p1.recent), reverse=True)
     assert len(p1.recent) == 4
+
+
+def test_lower_level_matches_feed_ratings_but_not_training_rows_or_records(tmp_path):
+    import pandas as pd
+
+    pd.DataFrame([make_match("2010-01-04", 1, 2)]).to_csv(tmp_path / "atp_matches_2010.csv", index=False)
+    pd.DataFrame([make_match("2009-12-28", 1, 3, tourney_level="C")]).to_csv(
+        tmp_path / "atp_matches_qual_chall_2010.csv", index=False)
+    dataset, store = build_dataset(load_matches(tmp_path))
+
+    assert len(dataset) == 1  # only the tour match is a training row
+    assert dataset.loc[0, "p1_match_count"] + dataset.loc[0, "p2_match_count"] == 1  # but the Challenger match is history
+    assert store.elo.matches[("1", "All")] == 2
+    assert store.players["1"].surface_record == {"Hard": [1, 0]}  # displayed record is tour-only
+    assert [r.tournament for r in store.players["1"].recent] == ["Test Open"]
+    assert store.meetings_between("1", "3") == []

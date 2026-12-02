@@ -23,6 +23,7 @@ from xgboost import XGBClassifier
 from app.core.config import get_settings
 from app.ml.data import load_matches
 from app.ml.features.engineering import FEATURE_NAMES
+from app.ml.models.elo_model import EloModel
 from app.ml.models.kde_model import KDEModel
 from app.ml.training.dataset import build_dataset
 
@@ -74,7 +75,9 @@ def train_and_save() -> dict:
     matches = load_matches()
     final_year = int(matches["date"].dt.year.max())
     test_start = final_year - TEST_SEASONS + 1
-    print(f"  {len(matches):,} matches, {matches['date'].min():%Y-%m-%d} to {matches['date'].max():%Y-%m-%d}")
+    tour = matches[matches["tour"]]
+    print(f"  {len(tour):,} tour-level matches, plus {len(matches) - len(tour):,} Challenger/qualifying matches for ratings and form")
+    print(f"  {matches['date'].min():%Y-%m-%d} to {matches['date'].max():%Y-%m-%d}")
 
     print("Building features (chronological, no look-ahead)...")
     dataset, store = build_dataset(matches)
@@ -86,8 +89,9 @@ def train_and_save() -> dict:
     print(f"  test:  {len(test):,} matches ({test_start}-{final_year})")
 
     results = {}
-    kde = KDEModel()
-    results["kde"] = metrics(y_test, np.array([kde.predict_proba(x) for x in X_test]))
+    for name, rule in (("kde", KDEModel()), ("elo", EloModel())):
+        results[name] = metrics(y_test, np.array([rule.predict_proba(x) for x in X_test]))
+        print(f"  {name:9s} test accuracy {results[name]['accuracy']:.1%}  log loss {results[name]['log_loss']:.4f}  (no training)")
 
     models = make_models()
     for name, model in models.items():
@@ -111,8 +115,8 @@ def train_and_save() -> dict:
 
     scores = {
         "trained_at": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
-        "data_through": f"{matches['date'].max():%Y-%m-%d}",
-        "latest_event": f"{matches.iloc[-1]['tourney_name']} {matches['date'].max():%Y}",
+        "data_through": f"{tour['date'].max():%Y-%m-%d}",
+        "latest_event": f"{tour.iloc[-1]['tourney_name']} {tour['date'].max():%Y}",
         "train_seasons": f"{int(train['year'].min())}-{test_start - 1}",
         "test_seasons": f"{test_start}-{final_year}",
         "n_train": int(len(train)),
