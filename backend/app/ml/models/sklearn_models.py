@@ -50,7 +50,7 @@ class LightGBMModel(BaseMatchPredictor):
 
 class LogisticModel(BaseMatchPredictor):
     name = "Logistic Regression"
-    description = "Simple linear baseline for calibration comparison."
+    description = "Linear model on the same features, with standardized inputs. A simple, well-calibrated reference."
 
     def __init__(self):
         self._model = _load("logistic.joblib")

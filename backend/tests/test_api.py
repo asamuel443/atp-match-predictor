@@ -1,0 +1,53 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+from app.ml.data import load_matches
+from app.ml.models import registry
+from app.ml.training.dataset import build_dataset
+
+from .conftest import make_match
+
+
+@pytest.fixture
+def client(write_season, monkeypatch):
+    """API backed by a tiny synthetic history instead of the trained artifacts."""
+    rows = [
+        make_match("2010-01-04", "1", "2", winner_name="Jannik Sinner", loser_name="Carlos Alcaraz", winner_rank=1, loser_rank=3),
+        make_match("2010-02-01", "2", "3", winner_name="Carlos Alcaraz", loser_name="Gaël Monfils", winner_rank=3, loser_rank=52),
+    ]
+    _, store = build_dataset(load_matches(write_season(rows)))
+    monkeypatch.setattr(registry, "get_store", lambda: store)
+    monkeypatch.setattr("app.api.routes.predictions.get_store", lambda: store)
+    return TestClient(app)
+
+
+def test_search_is_accent_insensitive_and_sorted_by_rank(client):
+    assert [p["name"] for p in client.get("/api/players/?q=monfils").json()] == ["Gaël Monfils"]
+    assert [p["rank"] for p in client.get("/api/players/").json()] == [1, 3, 52]
+
+
+def test_prediction_returns_every_model_with_probabilities_that_sum_to_one(client):
+    res = client.post("/api/predictions/", json={"player1_id": "1", "player2_id": "2", "surface": "hard"})
+    assert res.status_code == 200
+    body = res.json()
+    assert body["surface"] == "Hard"
+    assert body["head_to_head"] == [1, 0]
+    assert {p["model_id"] for p in body["predictions"]} == {"kde", "logistic", "xgboost", "lightgbm"}
+    for p in body["predictions"]:
+        assert p["p1_win_probability"] + p["p2_win_probability"] == pytest.approx(1)
+
+
+def test_prediction_can_run_a_subset_of_models(client):
+    res = client.post("/api/predictions/", json={"player1_id": "1", "player2_id": "2", "surface": "Clay", "model_ids": ["kde"]})
+    assert [p["model_id"] for p in res.json()["predictions"]] == ["kde"]
+
+
+@pytest.mark.parametrize("payload, status", [
+    ({"player1_id": "1", "player2_id": "1", "surface": "Hard"}, 400),
+    ({"player1_id": "1", "player2_id": "2", "surface": "Carpet"}, 400),
+    ({"player1_id": "1", "player2_id": "999", "surface": "Hard"}, 404),
+    ({"player1_id": "1", "player2_id": "2", "surface": "Hard", "model_ids": ["nope"]}, 400),
+])
+def test_bad_requests_are_rejected(client, payload, status):
+    assert client.post("/api/predictions/", json=payload).status_code == status

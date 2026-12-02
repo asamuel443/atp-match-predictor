@@ -1,13 +1,18 @@
 from pydantic import BaseModel, ConfigDict
 
 
+class PlayerSummary(BaseModel):
+    id: str
+    name: str
+    rank: int
+    last_match: str  # YYYY-MM-DD
+
+
 class PredictionRequest(BaseModel):
     model_config = ConfigDict(protected_namespaces=())
 
     player1_id: str
     player2_id: str
-    player1_name: str
-    player2_name: str
     surface: str
     model_ids: list[str] | None = None
 
@@ -22,10 +27,24 @@ class ModelPrediction(BaseModel):
     trained: bool
 
 
+class SurfaceForm(BaseModel):
+    """What the models see for one player on the chosen surface."""
+    matches: int
+    weighted_win_rate: float
+    kde_win_prob: float
+    ace_rate: float
+    first_serve_pct: float
+
+
 class PredictionResponse(BaseModel):
-    player1_name: str
-    player2_name: str
+    player1: PlayerSummary
+    player2: PlayerSummary
     surface: str
-    p1_sentiment: float
-    p2_sentiment: float
+    as_of: str  # predictions use match history up to this date
+    head_to_head: tuple[int, int]  # (player 1 wins, player 2 wins)
+    p1_form: SurfaceForm
+    p2_form: SurfaceForm
+    # Recent news sentiment in [-1, 1]. Shown for context only; not a model input.
+    p1_sentiment: float | None = None
+    p2_sentiment: float | None = None
     predictions: list[ModelPrediction]

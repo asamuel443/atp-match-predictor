@@ -12,8 +12,6 @@ __pycache__/
 node_modules/
 dist/
 
-# Data (downloaded by the training script)
-backend/data/
 
 # OS
 .DS_Store

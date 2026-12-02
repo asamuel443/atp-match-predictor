@@ -1,0 +1,71 @@
+"""
+Loads Jeff Sackmann / Tennis Abstract ATP match data from backend/data/
+(CC BY-NC-SA 4.0; see backend/data/README.md).
+"""
+
+import re
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
+
+FIRST_YEAR = 2000
+SURFACES = ["Hard", "Clay", "Grass"]
+
+_SET_RE = re.compile(r"(\d+)-(\d+)")
+
+# Round-robin stages come before knockouts; the bronze match is played alongside the final.
+ROUND_ORDER = {"RR": 1, "R128": 2, "R64": 3, "R32": 4, "R16": 5, "QF": 6, "SF": 7, "BR": 8, "F": 9}
+
+
+def parse_games(score: str) -> tuple[int, int] | None:
+    """
+    Total games won by the winner and loser, from a score like "6-4 3-6 7-6(5)".
+    Returns None for walkovers and unparseable scores. Retirements count the games played.
+    """
+    if not isinstance(score, str) or "W/O" in score.upper():
+        return None
+    sets = _SET_RE.findall(score)
+    if not sets:
+        return None
+    return sum(int(w) for w, _ in sets), sum(int(l) for _, l in sets)
+
+
+def load_matches(data_dir: Path = DATA_DIR) -> pd.DataFrame:
+    """Every tour-level season file in data_dir from FIRST_YEAR on, sorted chronologically."""
+    paths = sorted(p for p in data_dir.glob("atp_matches_[0-9][0-9][0-9][0-9].csv") if int(p.stem[-4:]) >= FIRST_YEAR)
+    if not paths:
+        raise FileNotFoundError(f"No atp_matches_YYYY.csv files in {data_dir}")
+    df = pd.concat((pd.read_csv(p, low_memory=False) for p in paths), ignore_index=True)
+
+    df["date"] = pd.to_datetime(df["tourney_date"].astype(str), format="%Y%m%d", errors="coerce")
+    df["surface"] = df["surface"].astype(str).str.strip().str.title()
+    df = df[df["surface"].isin(SURFACES)]
+    df = df.dropna(subset=["date", "winner_id", "loser_id"])
+    df["winner_id"] = df["winner_id"].astype(int).astype(str)
+    df["loser_id"] = df["loser_id"].astype(int).astype(str)
+
+    games = df["score"].map(parse_games)
+    df = df[games.notna()].copy()
+    df["winner_games"] = [g[0] for g in games.dropna()]
+    df["loser_games"] = [g[1] for g in games.dropna()]
+
+    # Every match carries its tournament's start date, so order rounds explicitly:
+    # a final must come after the semifinals it depends on.
+    df["round_order"] = df["round"].map(ROUND_ORDER).fillna(0)
+    return df.sort_values(["date", "tourney_id", "round_order", "match_num"], kind="stable").reset_index(drop=True)
+
+
+def rank_or_default(value, default: int = 500) -> int:
+    """Unranked players get a rank well outside the top 100 rather than a mid-table one."""
+    r = pd.to_numeric(value, errors="coerce")
+    return default if pd.isna(r) else int(r)
+
+
+def safe_ratio(num, den) -> float:
+    num, den = pd.to_numeric(num, errors="coerce"), pd.to_numeric(den, errors="coerce")
+    if pd.isna(num) or pd.isna(den) or den <= 0:
+        return np.nan
+    return float(num) / float(den)

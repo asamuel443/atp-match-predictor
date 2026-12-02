@@ -1,99 +1,101 @@
 """
 Feature engineering for match prediction.
-Builds a feature vector per match from historical player stats.
-Recency weighting uses exponential decay over match dates.
-All stats are surface-segmented.
+
+Each player gets a surface-specific profile built only from matches played *before* the
+match being predicted. Recent matches count more (exponential decay, 180-day half-life).
+The core signal is a kernel density estimate over the player's game margins: P(margin > 0).
 """
 
+from dataclasses import dataclass
+
 import numpy as np
-import pandas as pd
-from scipy.stats import gaussian_kde
-from datetime import datetime
+from scipy.stats import norm
+
+RECENCY_HALF_LIFE_DAYS = 180  # a match ~6 months ago counts half as much
+
+# Tour-average serve rates, used when a player has no stats on a surface yet,
+# so a missing value doesn't read as unusually good or bad.
+DEFAULT_ACE_RATE = 0.07
+DEFAULT_DF_RATE = 0.035
+DEFAULT_FIRST_IN = 0.61
 
 
-SURFACES = ["Hard", "Clay", "Grass", "Carpet"]
-RECENCY_HALF_LIFE_DAYS = 180  # matches ~6 months ago count half as much
+@dataclass(frozen=True)
+class MatchRecord:
+    """One past match from a single player's point of view."""
+    day: int            # days since 1970-01-01
+    won: bool
+    margin: int         # games won minus games lost
+    ace_rate: float     # aces per service point (NaN if not recorded)
+    df_rate: float      # double faults per service point
+    first_in: float     # first serves in per service point
 
 
-def _recency_weights(dates: pd.Series, reference: datetime | None = None) -> np.ndarray:
-    ref = reference or datetime.utcnow()
-    days_ago = (ref - pd.to_datetime(dates)).dt.days.clip(lower=0).to_numpy(dtype=float)
+def recency_weights(days_ago: np.ndarray) -> np.ndarray:
     decay = np.log(2) / RECENCY_HALF_LIFE_DAYS
-    weights = np.exp(-decay * days_ago)
+    weights = np.exp(-decay * np.clip(days_ago, 0, None))
     total = weights.sum()
     return weights / total if total > 0 else weights
 
 
-def _kde_win_prob(win_margins: np.ndarray, weights: np.ndarray) -> float:
-    """KDE over historical set/game margins; P(margin > 0) = win probability."""
-    if len(win_margins) < 3:
-        wins = (win_margins > 0).sum()
-        return float(wins / len(win_margins)) if len(win_margins) > 0 else 0.5
-
-    try:
-        kde = gaussian_kde(win_margins, weights=weights, bw_method="scott")
-        x = np.linspace(win_margins.min() - 2, win_margins.max() + 2, 500)
-        density = kde(x)
-        win_area = density[x > 0].sum() / density.sum()
-        return float(np.clip(win_area, 0.01, 0.99))
-    except Exception:
-        wins = float((win_margins > 0).sum())
-        return wins / len(win_margins)
-
-
-def build_player_surface_profile(
-    matches: pd.DataFrame,
-    player_id: str,
-    surface: str,
-    reference_date: datetime | None = None,
-) -> dict:
+def kde_win_prob(margins: np.ndarray, weights: np.ndarray) -> float:
     """
-    From a DataFrame of historical matches for one player on one surface,
-    compute stats used as model features.
+    P(margin > 0) under a weighted Gaussian KDE of past game margins.
+
+    For Gaussian kernels this has a closed form, sum_i w_i * Phi(m_i / h), so there's
+    no need to evaluate the density on a grid. Bandwidth follows Scott's rule, using
+    the effective sample size of the recency weights.
     """
-    df = matches[(matches["surface"] == surface)].copy()
-    if df.empty:
-        return _empty_profile()
+    if len(margins) == 0:
+        return 0.5
+    if len(margins) < 3:
+        return float(np.clip(np.average(margins > 0, weights=weights), 0.01, 0.99))
 
-    weights = _recency_weights(df["date"], reference_date)
+    mean = np.average(margins, weights=weights)
+    std = np.sqrt(np.average((margins - mean) ** 2, weights=weights))
+    n_eff = 1.0 / np.sum(weights ** 2)
+    bandwidth = std * n_eff ** (-1 / 5)
+    if bandwidth == 0:
+        return 0.99 if mean > 0 else 0.01
 
-    won = df["winner_id"] == player_id
-    win_margin = np.where(won, 1, -1) * df.get("set_diff", pd.Series(np.zeros(len(df)))).to_numpy()
+    return float(np.clip(np.sum(weights * norm.cdf(margins / bandwidth)), 0.01, 0.99))
 
-    kde_prob = _kde_win_prob(win_margin, weights)
-    weighted_wr = float(np.average(won.to_numpy().astype(float), weights=weights))
 
-    aces_col = df.get("w_ace" if (df["winner_id"] == player_id).all() else "l_ace", pd.Series(dtype=float))
-    avg_aces = float(np.average(aces_col.fillna(0).to_numpy(), weights=weights)) if len(aces_col) else 0.0
+def _weighted_mean(values: np.ndarray, weights: np.ndarray, default: float) -> float:
+    mask = ~np.isnan(values)
+    if not mask.any() or weights[mask].sum() == 0:
+        return default
+    return float(np.average(values[mask], weights=weights[mask]))
 
-    df_col = df.get("w_df" if (df["winner_id"] == player_id).all() else "l_df", pd.Series(dtype=float))
-    avg_df = float(np.average(df_col.fillna(0).to_numpy(), weights=weights)) if len(df_col) else 0.0
 
-    svpt = df.get("w_svpt", pd.Series(dtype=float)).fillna(0)
-    first_in = df.get("w_1stIn", pd.Series(dtype=float)).fillna(0)
-    first_pct = float(np.average(
-        np.where(svpt > 0, first_in / svpt, 0.5),
-        weights=weights
-    )) if len(svpt) else 0.5
+def surface_profile(records: list[MatchRecord], reference_day: int) -> dict:
+    """Stats for one player on one surface, as of reference_day."""
+    if not records:
+        return empty_profile()
+
+    days = np.array([r.day for r in records])
+    weights = recency_weights(reference_day - days)
+    won = np.array([r.won for r in records], dtype=float)
+    margins = np.array([r.margin for r in records], dtype=float)
 
     return {
-        "kde_win_prob": kde_prob,
-        "weighted_win_rate": weighted_wr,
-        "match_count": len(df),
-        "avg_aces": avg_aces,
-        "avg_double_faults": avg_df,
-        "first_serve_pct": first_pct,
+        "kde_win_prob": kde_win_prob(margins, weights),
+        "weighted_win_rate": float(np.average(won, weights=weights)),
+        "match_count": len(records),
+        "ace_rate": _weighted_mean(np.array([r.ace_rate for r in records]), weights, DEFAULT_ACE_RATE),
+        "df_rate": _weighted_mean(np.array([r.df_rate for r in records]), weights, DEFAULT_DF_RATE),
+        "first_serve_pct": _weighted_mean(np.array([r.first_in for r in records]), weights, DEFAULT_FIRST_IN),
     }
 
 
-def _empty_profile() -> dict:
+def empty_profile() -> dict:
     return {
         "kde_win_prob": 0.5,
         "weighted_win_rate": 0.5,
         "match_count": 0,
-        "avg_aces": 0.0,
-        "avg_double_faults": 0.0,
-        "first_serve_pct": 0.5,
+        "ace_rate": DEFAULT_ACE_RATE,
+        "df_rate": DEFAULT_DF_RATE,
+        "first_serve_pct": DEFAULT_FIRST_IN,
     }
 
 
@@ -104,13 +106,11 @@ def build_matchup_features(
     p2_rank: int,
     h2h_p1_wins: int,
     h2h_total: int,
-    p1_sentiment: float,
-    p2_sentiment: float,
 ) -> np.ndarray:
     """
-    Combine two player surface profiles into a single feature vector for prediction.
-    All features are expressed as player1 - player2 differentials where possible
-    so the model is invariant to player ordering after flipping.
+    Combine two player surface profiles into a single feature vector.
+    Most features are player1 - player2 differentials, so swapping the players
+    negates them and the model sees the matchup the same way from either side.
     """
     rank_diff = (p2_rank - p1_rank) / max(p1_rank + p2_rank, 1)
     h2h_rate = (h2h_p1_wins / h2h_total) if h2h_total > 0 else 0.5
@@ -120,12 +120,11 @@ def build_matchup_features(
         p1_profile["weighted_win_rate"] - p2_profile["weighted_win_rate"],
         rank_diff,
         h2h_rate - 0.5,
-        p1_profile["avg_aces"] - p2_profile["avg_aces"],
-        p1_profile["avg_double_faults"] - p2_profile["avg_double_faults"],
+        p1_profile["ace_rate"] - p2_profile["ace_rate"],
+        p1_profile["df_rate"] - p2_profile["df_rate"],
         p1_profile["first_serve_pct"] - p2_profile["first_serve_pct"],
         p1_profile["match_count"],
         p2_profile["match_count"],
-        p1_sentiment - p2_sentiment,
         p1_profile["kde_win_prob"],
         p2_profile["kde_win_prob"],
     ], dtype=float)
@@ -136,12 +135,11 @@ FEATURE_NAMES = [
     "weighted_wr_diff",
     "rank_diff",
     "h2h_rate_centered",
-    "ace_diff",
-    "df_diff",
+    "ace_rate_diff",
+    "df_rate_diff",
     "first_serve_diff",
     "p1_match_count",
     "p2_match_count",
-    "sentiment_diff",
     "p1_kde_abs",
     "p2_kde_abs",
 ]
